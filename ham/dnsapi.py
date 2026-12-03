@@ -420,6 +420,8 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
                    timeout_connect=None, timeout_server=None, service_id=None,
                    auth=None, oauth_opts=None, allow_src=None, notify_mode=None,
                    rate_limit=None, rate_window=None, proxy_protocol=None, server_http2=None,
+                   ssl_verify=None, sni=None, ca_file=None, server_extra=None,
+                   cookie_name=None, timeout_check=None,
                    allow_lists=None, error_pages=None, rules=None,
                    hsts=None, hsts_subdomains=None, redirect=None, cloudflare_opts=None):
     """Create (or update) everything needed to serve `pub` from `tgts`.
@@ -461,6 +463,22 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         (existing_rule or existing_fe or {}).get("backend")
         or (existing_fe or {}).get("default_backend") or "")
     existing_monitor = _by_id(hp["healthchecks"]).get((existing_pool or {}).get("healthcheck") or "")
+    # How the servers are spoken to over TLS, and what else their lines carry,
+    # is set on every server of the service -- as the PROXY protocol is. The
+    # form shows the first server's values; sent back as they were shown they
+    # change nothing, so a server given its own value on the Real Servers
+    # page keeps it until the field is actually edited here.
+    validate.check_server_tls(sni, ca_file, server_extra)
+    shown = next((s for s in (_by_id(hp["servers"]).get(i) for i in (existing_pool or {}).get("servers") or [])
+                  if s), {})
+    if sni is not None and sni == (shown.get("sni") or ""):
+        sni = None
+    if ca_file is not None and ca_file == (shown.get("ca_file") or ""):
+        ca_file = None
+    if server_extra is not None and server_extra == (shown.get("extra") or ""):
+        server_extra = None
+    if ssl_verify is not None and shown and bool(ssl_verify) == bool(shown.get("ssl_verify")):
+        ssl_verify = None
     old_hosts = [c.get("value") for c in
                  (_by_id(hp["conditions"]).get(cid) for cid in rule_cond_ids(existing_rule))
                  if c and c.get("type") == "host_matches" and c.get("value")]
@@ -519,12 +537,18 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
             act("reused", "Real Server", srv["name"])
         else:
             default_name = base + "-srv" if len(tgts) == 1 else "%s-%s" % (base, t["host"])
+            # A server made during an edit -- a changed address or port --
+            # starts as the service's first server is spoken to, so what the
+            # form showed holds for it whether or not the field was touched.
             srv = {"id": str(uuid.uuid4()),
                    "name": wizard._uniq_name({s["name"] for s in hp["servers"]},
                                       t.get("label") or default_name),
                    "address": t["host"], "port": t["port"], "enabled": True,
-                   "ssl": t["scheme"] == "https", "ssl_verify": False,
+                   "ssl": t["scheme"] == "https", "ssl_verify": bool(shown.get("ssl_verify")),
                    "description": wizard.WIZARD_MARK}
+            for key in ("sni", "ca_file", "extra"):
+                if shown.get(key):
+                    srv[key] = shown[key]
             hp["servers"].append(srv)
             act("created", "Real Server", srv["name"])
         if check_port:
@@ -541,6 +565,13 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         # it. One a beta before this left on the server is taken off.
         if server_http2 is not None:
             srv.pop("http2", None)
+        for key, val in (("sni", sni), ("ca_file", ca_file), ("extra", server_extra)):
+            if val:
+                srv[key] = val
+            elif val is not None:
+                srv.pop(key, None)
+        if ssl_verify is not None:
+            srv["ssl_verify"] = bool(ssl_verify)
         if srv["id"] not in srv_ids:
             srv_ids.append(srv["id"])
 
@@ -562,6 +593,11 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         "redirect_code": redirect["code"] if redirect else 301,
         "redirect_keep_path": redirect["keep_path"] if redirect else True,
     }
+    # The cookie's name and the check timeout: silence leaves the pool as it
+    # is, "" takes the setting off.
+    for key, val in (("cookie_name", cookie_name), ("timeout_check", timeout_check)):
+        if val is not None:
+            pool_opts[key] = val
     if redirect:
         pool_opts["notify_mode"] = "off"         # no servers to lose
     # HTTP/2 to the servers, for gRPC. Silence leaves the pool as it is.

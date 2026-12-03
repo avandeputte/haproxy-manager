@@ -89,5 +89,24 @@ svc = [s for s in services() if s["url"] == "http://plain.example.com"]
 ok(len(svc) == 1 and svc[0].get("http_redirect") is False,
    "an http:// service reports no redirect, whatever port 80 does for the HTTPS ones")
 
+# ---- the pool's cookie name and check timeout ------------------------------
+code, r = publish("http://sticky.example.com", persistence="cookie", cookie_name="APPSRV", timeout_check="7s")
+svc = [s for s in services() if s["url"] == "http://sticky.example.com"][0]
+ok(code == 200 and svc.get("cookie_name") == "APPSRV" and svc.get("timeout_check") == "7s",
+   "the cookie's name and the check timeout are set from the form and reported back")
+pool = [b for b in load_config()["haproxy"]["backends"] if b["name"] == svc["pool"]][0]
+ok(pool.get("cookie_name") == "APPSRV" and pool.get("timeout_check") == "7s", "on the pool")
+code, r = publish("http://sticky.example.com", service_id=svc["id"], persistence="cookie")
+pool = [b for b in load_config()["haproxy"]["backends"] if b["name"] == svc["pool"]][0]
+ok(code == 200 and pool.get("cookie_name") == "APPSRV" and pool.get("timeout_check") == "7s",
+   "an edit that does not mention them leaves them alone")
+code, r = publish("http://sticky.example.com", service_id=svc["id"], persistence="cookie", cookie_name="", timeout_check="")
+pool = [b for b in load_config()["haproxy"]["backends"] if b["name"] == svc["pool"]][0]
+ok(code == 200 and not pool.get("cookie_name") and not pool.get("timeout_check"), "sent empty, they are taken off")
+code, r = publish("http://sticky.example.com", service_id=svc["id"], persistence="cookie", cookie_name="two words")
+ok(code == 400 and "cookie name" in (r.get("error") or ""), "a cookie name is one word: " + str(r.get("error")))
+code, r = publish("http://sticky.example.com", service_id=svc["id"], timeout_check="soon")
+ok(code == 400 and "check timeout" in (r.get("error") or ""), "a check timeout is a time: " + str(r.get("error")))
+
 print("\n" + ("%d failed" % len(fails) if fails else "the Services page reads back what the wizard set"))
 sys.exit(1 if fails else 0)

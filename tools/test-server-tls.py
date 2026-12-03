@@ -151,5 +151,66 @@ if bin_:
 else:
     print("  SKIP  haproxy -c (no haproxy binary; set HAM_HAPROXY_BIN)")
 
+# ---- the service form -------------------------------------------------------
+# The same three things, and the verification tick, set from the service form
+# on every server behind the service -- and kept by the edit form, which
+# would otherwise leave a server made during an edit without them.
+print("the service form")
+c = load_config()
+c["haproxy"]["servers"], c["haproxy"]["backends"], c["haproxy"]["healthchecks"] = [], [], []
+save_config(c)
+base = {"url": "https://tls.example.com", "target": "a=https://10.0.0.41:443, b=https://10.0.0.42:443",
+        "certificate": False, "http_redirect": False, "health": {"type": "tcp"}, "dry_run": False}
+tls = {"ssl_verify": True, "sni": "svc.internal.example", "ca_file": "/etc/ssl/certs/corp.pem", "server_extra": "slowstart 30s"}
+r = client.post("/api/wizard/publish", headers=H, json=dict(base, **tls))
+j = r.get_json()
+ok(r.status_code == 200 and j.get("ok"), "publish with TLS settings for the servers: " + str(j.get("error", "")))
+
+
+def by_name():
+    return {s["name"]: s for s in load_config()["haproxy"]["servers"]}
+
+
+def service():
+    return next((s for s in client.get("/api/services", headers=H).get_json() if s.get("host") == "tls.example.com"), {})
+
+
+ok(all(s.get("sni") == "svc.internal.example" and s.get("ca_file") == "/etc/ssl/certs/corp.pem"
+       and s.get("extra") == "slowstart 30s" and s.get("ssl_verify") is True for s in by_name().values()),
+   "every server behind the service gets them")
+svc = service()
+ok(svc.get("sni") == "svc.internal.example" and svc.get("ca_file") == "/etc/ssl/certs/corp.pem"
+   and svc.get("server_extra") == "slowstart 30s" and svc.get("ssl_verify") is True,
+   "and the Services page hands them back for the edit form")
+line = server_line("a", j.get("preview", ""))
+ok("verify required ca-file /etc/ssl/certs/corp.pem verifyhost svc.internal.example sni str(svc.internal.example) check-sni svc.internal.example slowstart 30s" in line,
+   "rendered: " + line)
+r = client.post("/api/wizard/publish", headers=H, json=dict(base, service_id=svc.get("id")))
+ok(r.status_code == 200 and all(s.get("sni") == "svc.internal.example" for s in by_name().values()),
+   "an edit that does not mention them leaves them alone")
+# a server given its own name on the Real Servers page keeps it through an
+# edit that sends the form back as it was shown
+c = load_config()
+[s for s in c["haproxy"]["servers"] if s["name"] == "b"][0]["sni"] = "b.internal.example"
+save_config(c)
+r = client.post("/api/wizard/publish", headers=H, json=dict(base, service_id=svc.get("id"), **tls))
+ok(r.status_code == 200 and by_name()["b"].get("sni") == "b.internal.example" and by_name()["a"].get("sni") == "svc.internal.example",
+   "a server with a name of its own keeps it when the form is saved as shown")
+r = client.post("/api/wizard/publish", headers=H, json=dict(base, service_id=svc.get("id"), **dict(tls, sni="new.internal.example")))
+ok(r.status_code == 200 and {s.get("sni") for s in by_name().values()} == {"new.internal.example"},
+   "and takes the new name when the field is changed")
+# a changed address makes a new server: it starts as the others are spoken to
+r = client.post("/api/wizard/publish", headers=H,
+                json=dict(base, service_id=svc.get("id"), target="a=https://10.0.0.41:443, c=https://10.0.0.43:443", **dict(tls, sni="new.internal.example")))
+ok(r.status_code == 200 and by_name().get("c", {}).get("sni") == "new.internal.example"
+   and by_name()["c"].get("ca_file") == "/etc/ssl/certs/corp.pem" and by_name()["c"].get("ssl_verify") is True,
+   "a server made during an edit is spoken to as the others are: %s" % by_name().get("c"))
+r = client.post("/api/wizard/publish", headers=H, json=dict(base, service_id=svc.get("id"), sni="", ca_file="", server_extra="", ssl_verify=False))
+ok(r.status_code == 200 and not any(s.get("sni") or s.get("ca_file") or s.get("extra") or s.get("ssl_verify") for s in by_name().values()),
+   "sent empty, they are taken off every server")
+r = client.post("/api/wizard/publish", headers=H, json=dict(base, service_id=svc.get("id"), sni="two words"))
+ok(r.status_code == 400 and "server name for TLS" in (r.get_json().get("error") or ""),
+   "the form refuses what the Real Server editor refuses: " + str(r.get_json().get("error")))
+
 print("\n" + ("%d failed" % len(fails) if fails else "the servers are spoken to by name, and trusted for a reason"))
 sys.exit(1 if fails else 0)
