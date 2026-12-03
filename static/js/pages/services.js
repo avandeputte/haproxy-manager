@@ -31,6 +31,16 @@ export const WIZ_SECTIONS=[
      "a server that is not refuses every connection."},
   {k:"server_http2",l:"HTTP/2 to the servers",t:"bool",
    h:"For gRPC, which needs HTTP/2 all the way to the server. HAProxy speaks HTTP/1.1 to a server unless this is ticked, whatever visitors speak to it. To an https:// server HTTP/2 is offered and the server chooses; to an http:// server it is HTTP/2 only, so tick it only for a server that expects that. Set on every server behind this service. With CrowdSec AppSec on, the bodies of gRPC requests to such a service are not inspected: a stream has no end to wait for."},
+  /* TLS to https:// servers, set on every server behind the service; a
+     server given its own value on Real Servers keeps it until these change */
+  {k:"ssl_verify",l:"Verify server certificate",t:"bool",
+   h:"For https:// servers: check the certificate they present, against the CA certificate below or the node's own trust store. Set on every server behind this service."},
+  {k:"sni",l:"Server name for TLS",t:"text",
+   h:"For https:// servers: the name they expect in the TLS handshake (SNI), usually the name on their certificate -- sent with the traffic and the health checks, and the name the certificate is verified against. Set on every server behind this service; a server that needs a name of its own gets it on Real Servers."},
+  {k:"ca_file",l:"CA certificate",t:"text",
+   h:"With Verify server certificate: the path, on every node, of the PEM bundle that signed the servers' certificate. Empty means the node's own trust store."},
+  {k:"server_extra",l:"Extra server arguments",t:"text",
+   h:"Advanced. Added to every server's line as typed, for keywords no field covers -- for example \"maxconn 100 slowstart 30s\". One line."},
   {k:"redirect_to",l:"Redirect to",t:"text",h:"e.g. https://new.example.com"},
   {k:"redirect_code",l:"Redirect code",t:"select",d:301,o:[{value:301,label:"301 moved permanently"},{value:302,label:"302 found"},{value:307,label:"307 temporary, same method"},{value:308,label:"308 permanent, same method"}]},
   {k:"redirect_keep_path",l:"Keep the path",t:"bool",d:true,h:"/a?b here arrives as /a?b there; off sends every request to the address as given."},
@@ -313,6 +323,8 @@ export function openWizard(prefill){
     setRow("target",!redirecting);
     setRow("proxy_protocol",!redirecting);
     setRow("server_http2",!redirecting&&!isTcp);
+    ["ssl_verify","sni","server_extra"].forEach(k=>setRow(k,!redirecting));
+    setRow("ca_file",!redirecting&&on("ssl_verify"));
     ["redirect_to","redirect_code","redirect_keep_path"].forEach(k=>setRow(k,redirecting));
     setRow("hsts_subdomains",!isTcp&&on("hsts"));
     /* a raw TCP port has no HTTP for a rule to act on */
@@ -514,6 +526,7 @@ export async function servicesCard(){
         stick_size:s.stick_size,stick_expire:s.stick_expire,
         log_health_checks:s.log_health_checks,check_port:s.check_port,
         proxy_protocol:s.proxy_protocol,server_http2:s.server_http2,
+        ssl_verify:s.ssl_verify,sni:s.sni,ca_file:s.ca_file,server_extra:s.server_extra,
         notify_mode:s.notify_mode,
         health:(s.health||{}).type,health_interval:(s.health||{}).interval,
         health_uri:(s.health||{}).uri,health_status:(s.health||{}).status,

@@ -191,15 +191,21 @@ def check_server(item):
     _whole("the weight", item.get("weight"), 0, 256)
     _whole("the health check port", item.get("check_port"), 1, 65535)
     _choice("the PROXY protocol", item.get("proxy_protocol"), ("", "v1", "v2"))
-    # The TLS server name goes into sni str(...) and verifyhost, the CA file
-    # into ca-file: one word each. The extra arguments are one line of the
-    # server's own, where a # or a quote would change what follows.
-    _word("the server name for TLS", item.get("sni"), TOKEN_RE)
-    ca = _text(item.get("ca_file"))
+    check_server_tls(item.get("sni"), item.get("ca_file"), item.get("extra"))
+
+
+def check_server_tls(sni, ca_file, extra):
+    """The TLS server name goes into sni str(...) and verifyhost, the CA file
+    into ca-file: one word each. The extra arguments are one line of the
+    server's own, where a # or a quote would change what follows. Shared by
+    the Real Server editor and the service form, which sets them on every
+    server of a service."""
+    _word("the server name for TLS", sni, TOKEN_RE)
+    ca = _text(ca_file)
     if ca and ca != "@system-ca" and not re.match(r"^/[A-Za-z0-9_./\-]+$", ca):
         raise ValueError("the CA certificate must be an absolute path on the node, such as "
                          "/etc/ssl/certs/my-ca.pem, or @system-ca for the system store")
-    _refuse_breakers("the extra server arguments", _text(item.get("extra")))
+    _refuse_breakers("the extra server arguments", _text(extra))
 
 
 # --------------------------------------------------------------------------

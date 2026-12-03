@@ -438,6 +438,10 @@ def api_services():
             "check_port": first.get("check_port") or "",
             "proxy_protocol": first.get("proxy_protocol") or "",
             "server_http2": bool(pool.get("server_http2") or first.get("http2")),
+            "ssl_verify": bool(first.get("ssl_verify")),
+            "sni": first.get("sni") or "",
+            "ca_file": first.get("ca_file") or "",
+            "server_extra": first.get("extra") or "",
             "timeout_connect": pool.get("timeout_connect") or "",
             "timeout_server": pool.get("timeout_server") or "",
             # Whether visitors are asked to sign in, and who is let through.
