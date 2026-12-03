@@ -1008,6 +1008,14 @@ def render_haproxy(cfg):
             A("    http-request redirect %s %s code %d"
               % ("prefix" if be.get("redirect_keep_path", True) else "location", _quoted(to),
                  redirect_code(be.get("redirect_code"))))
+        # A "default-server" line applies to the servers declared after it and
+        # to no other, so one written among the pool's extra directives goes
+        # ahead of the servers; the rest of those lines keep their place at
+        # the end, where a rule or an option is read whatever came before.
+        extra_lines = [ln.strip() for ln in (be.get("custom") or "").splitlines() if ln.strip()]
+        for ln in extra_lines:
+            if ln.split()[0] == "default-server":
+                A("    " + ln)
         for sid in be.get("servers") or []:
             sv = servers.get(sid)
             if not sv or not sv.get("enabled", True):
@@ -1025,7 +1033,26 @@ def render_haproxy(cfg):
                 parts.append("weight %s" % _word(sv["weight"]))
             if sv.get("ssl"):
                 parts.append("ssl")
-                parts.append("verify required" if sv.get("ssl_verify") else "verify none")
+                sni = _word(sv.get("sni"))
+                if sv.get("ssl_verify"):
+                    # HAProxy refuses "verify required" with nothing to verify
+                    # against, so the node's own trust store stands in when no
+                    # CA file is named; the name checked is the one the server
+                    # is addressed by, when there is one.
+                    parts.append("verify required")
+                    parts.append("ca-file %s" % (_word(sv.get("ca_file")) or "@system-ca"))
+                    if sni:
+                        parts.append("verifyhost %s" % sni)
+                else:
+                    parts.append("verify none")
+                # The server name in the TLS hello: a server that holds several
+                # certificates picks by it, and one behind a CDN or a strict
+                # front end refuses a hello without it. Health checks, which
+                # HAProxy makes over TLS too when the server is, send the same.
+                if sni:
+                    parts.append("sni str(%s)" % sni)
+                    if be.get("healthcheck_enabled"):
+                        parts.append("check-sni %s" % sni)
             # The PROXY protocol tells the server who the client really is, the
             # way X-Forwarded-For does for HTTP -- and works for raw TCP, where
             # there is no header to add. Only the two known values become a
@@ -1061,6 +1088,10 @@ def render_haproxy(cfg):
                 parts.append("backup")
             if use_cookie:
                 parts.append("cookie %s" % _sec(sv["name"]))
+            # Keywords the fields do not cover, as typed, on this line: the
+            # same trust as the pool's extra directives, kept to one line.
+            if _one_line(sv.get("extra")):
+                parts.append(_one_line(sv["extra"]))
             A("    " + " ".join(parts))
         # Rules this pool holds for itself, picked on the Services page: acted
         # on inside the backend, so they reach this service alone and never
@@ -1088,9 +1119,9 @@ def render_haproxy(cfg):
                 ln = _rule_line(r, conds, backends)
                 if ln:
                     A("    " + ln)
-        for ln in (be.get("custom") or "").splitlines():
-            if ln.strip():
-                A("    " + ln.strip())
+        for ln in extra_lines:
+            if ln.split()[0] != "default-server":
+                A("    " + ln)
         A("")
 
     for ln in crowdsec.backend_lines(cfg):
