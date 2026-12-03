@@ -121,6 +121,8 @@ ok(E["haproxy/servers"].fields.some(f => f.k === "http2" && f.t === "bool") && W
    "HTTP/2 to the server is a tick on the Real Server and in the publish form");
 ok(opts({ ssl: true, http2: true }) === "ssl, h2", "and the table says h2 for a server that has it");
 openWizard();
+/* the PROXY protocol sits behind the form's Advanced switch (its own test); on here */
+{ const s = document.querySelector("#f_advanced"); s.checked = true; s.dispatchEvent(new window.Event("change")); }
 document.querySelector("#f_url").value = "tcp://0.0.0.0:25";
 document.querySelector("#f_url").dispatchEvent(new window.Event("input"));
 document.querySelector("#f_target").value = "10.0.0.25:25";

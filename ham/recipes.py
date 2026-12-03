@@ -167,6 +167,8 @@ def api_wizard_publish():
                 sni=str(body.get("sni") or "").strip() if "sni" in body else None,
                 ca_file=str(body.get("ca_file") or "").strip() if "ca_file" in body else None,
                 server_extra=str(body.get("server_extra") or "").strip() if "server_extra" in body else None,
+                cookie_name=str(body.get("cookie_name") or "").strip() if "cookie_name" in body else None,
+                timeout_check=str(body.get("timeout_check") or "").strip() if "timeout_check" in body else None,
             )
         except ValueError as e:                     # a rejected request, not a crash
             return jsonify({"ok": False, "error": str(e)}), 400

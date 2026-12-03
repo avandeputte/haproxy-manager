@@ -421,6 +421,7 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
                    auth=None, oauth_opts=None, allow_src=None, notify_mode=None,
                    rate_limit=None, rate_window=None, proxy_protocol=None, server_http2=None,
                    ssl_verify=None, sni=None, ca_file=None, server_extra=None,
+                   cookie_name=None, timeout_check=None,
                    allow_lists=None, error_pages=None, rules=None,
                    hsts=None, hsts_subdomains=None, redirect=None, cloudflare_opts=None):
     """Create (or update) everything needed to serve `pub` from `tgts`.
@@ -592,6 +593,11 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         "redirect_code": redirect["code"] if redirect else 301,
         "redirect_keep_path": redirect["keep_path"] if redirect else True,
     }
+    # The cookie's name and the check timeout: silence leaves the pool as it
+    # is, "" takes the setting off.
+    for key, val in (("cookie_name", cookie_name), ("timeout_check", timeout_check)):
+        if val is not None:
+            pool_opts[key] = val
     if redirect:
         pool_opts["notify_mode"] = "off"         # no servers to lose
     # HTTP/2 to the servers, for gRPC. Silence leaves the pool as it is.

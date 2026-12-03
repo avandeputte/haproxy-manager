@@ -103,6 +103,8 @@ ok(rowHidden("action") && !rowHidden("target"), "a tcp:// service cannot redirec
 // -- HSTS --------------------------------------------------------------------------------
 $("#dlgbody").innerHTML = "";
 openWizard();
+/* HSTS sits behind the form's Advanced switch (its own test); on here */
+{ const s = $("#f_advanced"); s.checked = true; s.dispatchEvent(new window.Event("change")); }
 $("#f_url").value = "https://secure.example.com";
 $("#f_url").dispatchEvent(new window.Event("change"));
 ok(!rowHidden("hsts") && rowHidden("hsts_subdomains"), "HSTS is offered for HTTPS; subdomains only once it is on");

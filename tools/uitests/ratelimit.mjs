@@ -88,6 +88,8 @@ ok(!card.textContent.includes("at most  ") && (card.textContent.match(/at most /
 
 // -- publishing: one checkbox, and the two numbers behind it -----------------
 openWizard();
+/* rate limiting sits behind the form's Advanced switch (its own test); on here */
+{ const s = document.querySelector("#f_advanced"); s.checked = true; s.dispatchEvent(new window.Event("change")); }
 const toggle = document.querySelector("#f_rate_enabled");
 const limit = document.querySelector("#f_rate_limit");
 ok(!!toggle && toggle.checked === false, "the section opens with its checkbox, off");

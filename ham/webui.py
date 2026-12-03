@@ -444,6 +444,8 @@ def api_services():
             "server_extra": first.get("extra") or "",
             "timeout_connect": pool.get("timeout_connect") or "",
             "timeout_server": pool.get("timeout_server") or "",
+            "timeout_check": pool.get("timeout_check") or "",
+            "cookie_name": pool.get("cookie_name") or "",
             # Whether visitors are asked to sign in, and who is let through.
             "auth": {"enabled": bool(pool.get("auth_enabled")),
                      "groups": list(pool.get("auth_groups") or []),
