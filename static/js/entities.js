@@ -52,7 +52,9 @@ export const E={
    {k:"weight",l:"Weight",t:"number",h:"Optional load-balancing weight (1-256)"},
    {k:"check_port",l:"Health check port",t:"text",h:"Optional. Leave empty to check the port traffic goes to."},
    {k:"ssl",l:"Encrypt to server (SSL)",t:"bool"},
-   {k:"ssl_verify",l:"Verify server certificate",t:"bool"},
+   {k:"ssl_verify",l:"Verify server certificate",t:"bool",h:"Against the CA certificate below, or the node's own trust store when none is given."},
+   {k:"sni",l:"Server name for TLS",t:"text",h:"Optional, with Encrypt to server. The name the server expects in the TLS handshake (SNI), usually the name on its certificate: sent with the traffic and with health checks, and the name the certificate is verified against."},
+   {k:"ca_file",l:"CA certificate",t:"text",h:"Optional, with Verify server certificate. The path, on every node, of the PEM bundle that signed the server's certificate. Empty means the node's own trust store (@system-ca)."},
    {k:"proxy_protocol",l:"PROXY protocol",t:"select",o:PROXY_OPTIONS,d:"",
     h:"Tells this server the visitor's real address, the way X-Forwarded-For does for HTTP, "+
      "and also works for tcp:// services. Only turn it on when the server is set up to expect it "+
@@ -60,11 +62,12 @@ export const E={
      "connection. Health checks to a separate check port are sent without it."},
    {k:"http2",l:"HTTP/2 to the server",t:"bool",h:"For gRPC, which needs HTTP/2 all the way to the server. With Encrypt to server, HTTP/2 is offered and the server chooses (alpn h2,http/1.1); without it, HAProxy speaks HTTP/2 only (proto h2). HTTP pools only. With CrowdSec AppSec on, the bodies of gRPC requests to such a service are not inspected: a stream has no end to wait for."},
    {k:"backup",l:"Backup server",t:"bool",h:"Only receives traffic when all non-backup servers are down"},
+   {k:"extra",l:"Extra server arguments",t:"text",h:"Advanced. Added to this server's line as typed, for keywords the fields above do not cover -- for example \"maxconn 100 slowstart 30s\". One line. See the HAProxy configuration manual: https://docs.haproxy.org/2.6/configuration.html#5.2"},
    {k:"description",l:"Description",t:"text"}]},
 
  "haproxy/backends":{title:"Backend Pools",one:"Backend Pool",add:"Add pool",
   intro:"Groups of Real Servers with a balancing algorithm, health checks and persistence.",
-  cols:[["name","Name"],["mode","Mode"],["balance","Balance",r=>r.balance||"roundrobin"],
+  cols:[["name","Name"],["mode","Mode"],["balance","Balance",r=>esc(r.balance||"roundrobin")],
         ["servers","Servers",r=>(r.servers||[]).map(id=>esc(nameOf("haproxy/servers",id))).join(", ")||"—"],
         ["hc","Check",r=>r.healthcheck_enabled?esc(nameOf("haproxy/healthchecks",r.healthcheck)):t("off")]],
   refs:["haproxy/servers","haproxy/healthchecks","access/groups","haproxy/addresslists","haproxy/errorpages","haproxy/rules","haproxy/conditions"],
@@ -113,7 +116,7 @@ export const E={
    {k:"redirect_keep_path",l:"Keep the path",t:"bool",d:true,h:"/a?b here arrives as /a?b there; off sends every request to the address as given."},
    {k:"rules",l:"Rules",t:"refmulti",ref:"haproxy/rules",filter:r=>r.type!=="use_backend",describe:describeRule,
     h:"Rules acted on inside this pool, so they reach this service alone: deny, headers, redirects, raw lines. Routing rules belong on the listener and are not offered."},
-   {k:"custom",l:"Extra directives",t:"textarea",h:"Advanced. Raw lines added inside this backend, for anything the fields above do not cover -- for example \"http-reuse safe\". One per line. See the HAProxy configuration manual: https://docs.haproxy.org/2.6/configuration.html"}]},
+   {k:"custom",l:"Extra directives",t:"textarea",h:"Advanced. Raw lines added inside this backend, for anything the fields above do not cover -- for example \"http-reuse safe\". One per line; a default-server line is placed ahead of the servers, so it applies to them. See the HAProxy configuration manual: https://docs.haproxy.org/2.6/configuration.html"}]},
 
  "haproxy/frontends":{title:"Public Services",one:"Public Service",add:"Add service",
   intro:"Listening sockets clients connect to (frontends). Certificates come from the Certificates page.",
@@ -214,7 +217,7 @@ export const E={
  "haproxy/healthchecks":{title:"Health Monitors",one:"Health Monitor",add:"Add monitor",
   intro:"How Backend Pools decide whether a Real Server is alive.",
   cols:[["name","Name"],["type","Type",r=>esc(t(HEALTH_LABEL[r.type]||r.type))],
-        ["interval","Interval",r=>r.interval||"2s"],
+        ["interval","Interval",r=>esc(r.interval||"2s")],
         ["det","Detail",r=>r.type==="http"?"<span class=mono>"+esc((r.http_method||"GET")+" "+(r.http_uri||"/")+(r.expect_status?" -> "+r.expect_status:""))+"</span>"
               :(r.type==="pgsql"||r.type==="mysql")?"<span class=mono>"+t("user {name}",{name:esc(r.db_user||"")})+"</span>":"—"]],
   fields:[
@@ -396,8 +399,6 @@ export async function renderEntity(key,into){
     }else{
       hd.appendChild(btn(t(def.add),"pri sm",()=>openEditor(key)));
     }
-  }
-  if(false){
   }
   card.appendChild(hd);
   const bd=document.createElement("div");

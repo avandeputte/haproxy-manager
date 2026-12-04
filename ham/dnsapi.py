@@ -11,7 +11,7 @@ import shutil
 import uuid
 
 from .base import ACME_HOME, ACME_SH, _lock, app
-from .config import load_config, save_config
+from .config import load_config, merged, save_config
 from .util import _by_id, _sec, cert_details, cert_path, parse_domains, rule_cond_ids, run
 from . import access, acme, adcs, cloudflare, errorpages, validate, wizard, oauth
 from .validate import plain_url as _plain_url
@@ -102,6 +102,35 @@ def _parse_dnsapi(path):
                      "optional": optional_here or "optional" in desc.lower()}
             (info["options_alt"] if bucket == "optionsalt" else info["options"]).append(entry)
     return info
+
+
+# How a hook script reads and keeps its credentials: through acme.sh's conf
+# helpers, by the variable's name. Its description block may leave a name
+# out; this does not.
+_CONF_HELPER = re.compile(r'_(?:read|save|clear)(?:account|domain)conf(?:_mutable)?\s+["]?([A-Za-z_][A-Za-z0-9_]*)')
+
+
+def hook_variables(hook):
+    """The variable names one DNS hook takes: what its description block
+    declares, and what it reads or saves through acme.sh's conf helpers.
+
+    None when there is nothing to read -- acme.sh not installed, or a hook
+    it does not ship -- so the caller judges the names on its own. The
+    scripts are not scanned for every $NAME they mention: a hook also
+    reads acme.sh's own variables, HTTP_HEADER among them, and those are
+    not credentials anyone may set.
+    """
+    if not isinstance(hook, str) or not acme._DNS_HOOK.match(hook):
+        return None
+    path = ACME_HOME / "dnsapi" / (hook + ".sh")
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return None
+    info = _parse_dnsapi(path)
+    names = {o["name"] for o in info["options"] + info["options_alt"] if o.get("name")}
+    names |= set(_CONF_HELPER.findall(text))
+    return names or None
 
 
 def dnsapi_hooks():
@@ -287,7 +316,7 @@ def api_wizard_certificate():
             acts.append({"action": "updated", "type": "Certificate", "name": cert["name"]})
         else:
             cert = {"id": str(uuid.uuid4()),
-                    "name": wizard._uniq_name({c["name"] for c in ac["certificates"]}, name),
+                    "name": wizard._uniq_name(acme.taken_names(ac["certificates"]), name),
                     "domains": " ".join(domains),
                     "account": account["id"], "challenge": challenge["id"],
                     "key_type": body.get("key_type") or "ec-256",
@@ -314,8 +343,8 @@ def api_acme_cover():
     host = (request.args.get("host") or "").strip()
     if not host:
         return jsonify({"ok": False, "error": "host is required"}), 400
-    cfg = load_config()
-    cert, how = wizard.cert_for_host(cfg["acme"]["certificates"], host)
+    # merged: the node's own UI certificate covers its host name too.
+    cert, how = wizard.cert_for_host(merged(load_config())["acme"]["certificates"], host)
     if not cert:
         return jsonify({"ok": True, "host": host, "covered": False})
     info = cert_details(cert_path(cert))
@@ -391,6 +420,8 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
                    timeout_connect=None, timeout_server=None, service_id=None,
                    auth=None, oauth_opts=None, allow_src=None, notify_mode=None,
                    rate_limit=None, rate_window=None, proxy_protocol=None, server_http2=None,
+                   ssl_verify=None, sni=None, ca_file=None, server_extra=None,
+                   cookie_name=None, timeout_check=None,
                    allow_lists=None, error_pages=None, rules=None,
                    hsts=None, hsts_subdomains=None, redirect=None, cloudflare_opts=None):
     """Create (or update) everything needed to serve `pub` from `tgts`.
@@ -432,6 +463,22 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         (existing_rule or existing_fe or {}).get("backend")
         or (existing_fe or {}).get("default_backend") or "")
     existing_monitor = _by_id(hp["healthchecks"]).get((existing_pool or {}).get("healthcheck") or "")
+    # How the servers are spoken to over TLS, and what else their lines carry,
+    # is set on every server of the service -- as the PROXY protocol is. The
+    # form shows the first server's values; sent back as they were shown they
+    # change nothing, so a server given its own value on the Real Servers
+    # page keeps it until the field is actually edited here.
+    validate.check_server_tls(sni, ca_file, server_extra)
+    shown = next((s for s in (_by_id(hp["servers"]).get(i) for i in (existing_pool or {}).get("servers") or [])
+                  if s), {})
+    if sni is not None and sni == (shown.get("sni") or ""):
+        sni = None
+    if ca_file is not None and ca_file == (shown.get("ca_file") or ""):
+        ca_file = None
+    if server_extra is not None and server_extra == (shown.get("extra") or ""):
+        server_extra = None
+    if ssl_verify is not None and shown and bool(ssl_verify) == bool(shown.get("ssl_verify")):
+        ssl_verify = None
     old_hosts = [c.get("value") for c in
                  (_by_id(hp["conditions"]).get(cid) for cid in rule_cond_ids(existing_rule))
                  if c and c.get("type") == "host_matches" and c.get("value")]
@@ -490,12 +537,18 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
             act("reused", "Real Server", srv["name"])
         else:
             default_name = base + "-srv" if len(tgts) == 1 else "%s-%s" % (base, t["host"])
+            # A server made during an edit -- a changed address or port --
+            # starts as the service's first server is spoken to, so what the
+            # form showed holds for it whether or not the field was touched.
             srv = {"id": str(uuid.uuid4()),
                    "name": wizard._uniq_name({s["name"] for s in hp["servers"]},
                                       t.get("label") or default_name),
                    "address": t["host"], "port": t["port"], "enabled": True,
-                   "ssl": t["scheme"] == "https", "ssl_verify": False,
+                   "ssl": t["scheme"] == "https", "ssl_verify": bool(shown.get("ssl_verify")),
                    "description": wizard.WIZARD_MARK}
+            for key in ("sni", "ca_file", "extra"):
+                if shown.get(key):
+                    srv[key] = shown[key]
             hp["servers"].append(srv)
             act("created", "Real Server", srv["name"])
         if check_port:
@@ -512,6 +565,13 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         # it. One a beta before this left on the server is taken off.
         if server_http2 is not None:
             srv.pop("http2", None)
+        for key, val in (("sni", sni), ("ca_file", ca_file), ("extra", server_extra)):
+            if val:
+                srv[key] = val
+            elif val is not None:
+                srv.pop(key, None)
+        if ssl_verify is not None:
+            srv["ssl_verify"] = bool(ssl_verify)
         if srv["id"] not in srv_ids:
             srv_ids.append(srv["id"])
 
@@ -533,6 +593,11 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         "redirect_code": redirect["code"] if redirect else 301,
         "redirect_keep_path": redirect["keep_path"] if redirect else True,
     }
+    # The cookie's name and the check timeout: silence leaves the pool as it
+    # is, "" takes the setting off.
+    for key, val in (("cookie_name", cookie_name), ("timeout_check", timeout_check)):
+        if val is not None:
+            pool_opts[key] = val
     if redirect:
         pool_opts["notify_mode"] = "off"         # no servers to lose
     # HTTP/2 to the servers, for gRPC. Silence leaves the pool as it is.
@@ -635,6 +700,8 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
         pool_opts["cf_only"] = bool(cloudflare_opts.get("only")) and want
         countries = cloudflare.check_countries(cloudflare_opts.get("countries")) if want else ""
         pool_opts["cf_countries"] = countries
+        if want:
+            cloudflare.check_values([p["host"] for p in pubs] + [p["path"] for p in pubs], name or pub["host"])
         if countries and not pool_opts["cf_only"]:
             warns.append("Visitors through Cloudflare are limited to %s, but this service is also reachable "
                          "on this node's own ports, where nobody's country is checked. Tick Through "
@@ -902,7 +969,7 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
                 act("updated", "Certificate", "%s -> %s" % (cert["name"], pub["host"]))
             else:
                 cert = {"id": str(uuid.uuid4()),
-                        "name": wizard._uniq_name({c["name"] for c in ac["certificates"]}, base),
+                        "name": wizard._uniq_name(acme.taken_names(ac["certificates"]), base),
                         "domains": " ".join(hosts), "account": acc_id, "challenge": ch_id,
                         "key_type": "ec-256", "auto_renew": True}
                 ac["certificates"].append(cert)

@@ -31,6 +31,16 @@ export const WIZ_SECTIONS=[
      "a server that is not refuses every connection."},
   {k:"server_http2",l:"HTTP/2 to the servers",t:"bool",
    h:"For gRPC, which needs HTTP/2 all the way to the server. HAProxy speaks HTTP/1.1 to a server unless this is ticked, whatever visitors speak to it. To an https:// server HTTP/2 is offered and the server chooses; to an http:// server it is HTTP/2 only, so tick it only for a server that expects that. Set on every server behind this service. With CrowdSec AppSec on, the bodies of gRPC requests to such a service are not inspected: a stream has no end to wait for."},
+  /* TLS to https:// servers, set on every server behind the service; a
+     server given its own value on Real Servers keeps it until these change */
+  {k:"ssl_verify",l:"Verify server certificate",t:"bool",
+   h:"For https:// servers: check the certificate they present, against the CA certificate below or the node's own trust store. Set on every server behind this service."},
+  {k:"sni",l:"Server name for TLS",t:"text",
+   h:"For https:// servers: the name they expect in the TLS handshake (SNI), usually the name on their certificate -- sent with the traffic and the health checks, and the name the certificate is verified against. Set on every server behind this service; a server that needs a name of its own gets it on Real Servers."},
+  {k:"ca_file",l:"CA certificate",t:"text",
+   h:"With Verify server certificate: the path, on every node, of the PEM bundle that signed the servers' certificate. Empty means the node's own trust store."},
+  {k:"server_extra",l:"Extra server arguments",t:"text",
+   h:"Advanced. Added to every server's line as typed, for keywords no field covers -- for example \"maxconn 100 slowstart 30s\". One line."},
   {k:"redirect_to",l:"Redirect to",t:"text",h:"e.g. https://new.example.com"},
   {k:"redirect_code",l:"Redirect code",t:"select",d:301,o:[{value:301,label:"301 moved permanently"},{value:302,label:"302 found"},{value:307,label:"307 temporary, same method"},{value:308,label:"308 permanent, same method"}]},
   {k:"redirect_keep_path",l:"Keep the path",t:"bool",d:true,h:"/a?b here arrives as /a?b there; off sends every request to the address as given."},
@@ -72,11 +82,13 @@ export const WIZ_SECTIONS=[
    h:"source keeps a client on one server by IP; the default for tcp:// services"},
   {k:"persistence",l:"Stickiness",t:"select",d:"none",o:["none","source","cookie"],
    h:"source = a stick table on the client IP (works for TCP). cookie = HTTP only."},
+  {k:"cookie_name",l:"Cookie name",t:"text",h:"For cookie stickiness: the cookie HAProxy sets to remember the server. SRVID unless given."},
   {k:"stick_type",l:"Stick table type",t:"select",d:"ip",o:["ip","ipv6"],h:"ip stores IPv4 addresses; ipv6 also holds IPv4-mapped ones"},
   {k:"stick_size",l:"Stick table size",t:"text",d:"50k"},
   {k:"stick_expire",l:"Stick table expiry",t:"text",d:"30m"},
   {k:"timeout_connect",l:"Connect timeout",t:"text",h:"Optional, for this pool only, e.g. 5s"},
   {k:"timeout_server",l:"Server timeout",t:"text",h:"Optional, for this pool only, e.g. 30s. Long-lived connections such as databases usually need more than the default. On a tcp:// service it is also how long a connection may sit idle, in either direction."},
+  {k:"timeout_check",l:"Check timeout",t:"text",h:"Optional: how long a health check may take to answer, e.g. 5s. The connect timeout unless given."},
  ]},
  {title:"Allowed networks",toggle:"allow_enabled",fields:[
   {k:"allow_enabled",l:"Only allow certain networks",t:"bool",
@@ -146,6 +158,30 @@ export const WIZ_SECTIONS=[
 ];
 /* every field, in the order it is shown -- what the form reads and sends */
 export const WIZ_FIELDS=WIZ_SECTIONS.flatMap(sec=>sec.fields);
+/* What most services never need, shown by the form's Advanced switch: whole
+   sections, and rows within the ones that stay. A hidden row is still read
+   and sent as it stands, so hiding never clears anything; and the switch is
+   on by itself for a service that has any of it set, so nothing in effect is
+   out of sight. */
+export const ADV_SECTIONS=new Set(["Balancing and timeouts","Rate limiting","Error pages","Rules"]);
+export const ADV_FIELDS=new Set(["proxy_protocol","server_http2","ssl_verify","sni","ca_file","server_extra",
+  "hsts","hsts_subdomains","health_interval","health_method","health_version","health_host","health_user",
+  "log_health_checks"].concat(WIZ_SECTIONS.filter(s=>ADV_SECTIONS.has(s.title)).flatMap(s=>s.fields.map(f=>f.k))));
+/* whether a prefilled value is anything other than the field's default */
+export function advancedInUse(values){
+  if(!values)return false;
+  return WIZ_FIELDS.some(f=>{
+    if(!ADV_FIELDS.has(f.k))return false;
+    const v=values[f.k];
+    if(v===undefined||v===null||v==="")return false;
+    if(Array.isArray(v))return v.length>0;
+    if(f.t==="bool")return !!v;
+    return String(v)!==String(f.d===undefined?"":f.d);
+  });
+}
+const ADV_STORE="ham_wizard_advanced";
+function advancedWanted(){try{return localStorage.getItem(ADV_STORE)==="1";}catch(e){return false;}}
+function rememberAdvanced(on){try{localStorage.setItem(ADV_STORE,on?"1":"0");}catch(e){}}
 /* the checkboxes that only stand for a section being on or off */
 export const CF_ACCESS_LABEL={public:"anyone -- no sign-in",allow:"a Cloudflare Access sign-in, for the identities below"};
 const SECTION_ONLY=["health_enabled","allow_enabled","rate_enabled"];
@@ -252,11 +288,29 @@ export function openWizard(prefill){
           if(el.type==="checkbox")el.checked=!!r.fields[k];
           else el.value=r.fields[k];
         });
+        /* a recipe that sets what the switch hides turns it on: what it set
+           should be seen */
+        if(advancedInUse(r.fields))advBox.checked=true;
         syncRows();
       };
     });
     wrap.appendChild(picker);
   }
+
+  /* The switch: most services are a name, an address and a check. The rest is
+     here when wanted, remembered per browser, and on by itself for a service
+     that uses any of it. */
+  const advWrap=document.createElement("div");advWrap.className="advsw";
+  advWrap.style.cssText="margin:0 0 12px";
+  const advLab=document.createElement("label");advLab.style.cssText="display:flex;gap:8px;align-items:center;cursor:pointer";
+  const advBox=document.createElement("input");advBox.type="checkbox";advBox.id="f_advanced";
+  advBox.checked=advancedInUse(prefill)||advancedWanted();
+  advLab.appendChild(advBox);advLab.appendChild(document.createTextNode(t("Advanced settings")));
+  const advHint=document.createElement("div");advHint.className="hint";
+  advHint.textContent=t("Balancing, timeouts, rate limiting, how the servers are spoken to, HSTS, error pages and rules. Hidden settings keep their values.");
+  advWrap.appendChild(advLab);advWrap.appendChild(advHint);
+  advBox.onchange=()=>{rememberAdvanced(advBox.checked);syncRows();};
+  wrap.appendChild(advWrap);
 
   const frm=document.createElement("div");frm.className="frm";
   const rows={},heads={};
@@ -313,8 +367,17 @@ export function openWizard(prefill){
     setRow("target",!redirecting);
     setRow("proxy_protocol",!redirecting);
     setRow("server_http2",!redirecting&&!isTcp);
+    ["ssl_verify","sni","server_extra"].forEach(k=>setRow(k,!redirecting));
+    setRow("ca_file",!redirecting&&on("ssl_verify"));
     ["redirect_to","redirect_code","redirect_keep_path"].forEach(k=>setRow(k,redirecting));
     setRow("hsts_subdomains",!isTcp&&on("hsts"));
+    setRow("cookie_name",val("persistence")==="cookie");
+    /* with the Advanced switch off, the sections and rows it stands for go,
+       whatever the rules above decided; their values are read all the same */
+    if(!on("advanced")){
+      WIZ_SECTIONS.forEach(sec=>{if(ADV_SECTIONS.has(sec.title))heads[sec.title].style.display="none";});
+      ADV_FIELDS.forEach(k=>setRow(k,false));
+    }
     /* a raw TCP port has no HTTP for a rule to act on */
     const box=fieldEl("rules");
     if(box)[...box.querySelectorAll("label")].forEach(l=>{
@@ -514,6 +577,8 @@ export async function servicesCard(){
         stick_size:s.stick_size,stick_expire:s.stick_expire,
         log_health_checks:s.log_health_checks,check_port:s.check_port,
         proxy_protocol:s.proxy_protocol,server_http2:s.server_http2,
+        ssl_verify:s.ssl_verify,sni:s.sni,ca_file:s.ca_file,server_extra:s.server_extra,
+        cookie_name:s.cookie_name,timeout_check:s.timeout_check,
         notify_mode:s.notify_mode,
         health:(s.health||{}).type,health_interval:(s.health||{}).interval,
         health_uri:(s.health||{}).uri,health_status:(s.health||{}).status,
@@ -532,6 +597,8 @@ export async function servicesCard(){
         allow_src:s.allow_src,allow_lists:s.allow_lists,
         error_pages:s.error_pages,rules:s.rules,
         hsts:s.hsts,hsts_subdomains:s.hsts_subdomains,
+        /* as it stands, not the default: an edit must not turn it back on */
+        http_redirect:!!s.http_redirect,
         action:s.redirect?"redirect":"forward",
         redirect_to:(s.redirect||{}).to,redirect_code:(s.redirect||{}).code,
         redirect_keep_path:s.redirect?s.redirect.keep_path:true,

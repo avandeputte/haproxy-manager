@@ -69,6 +69,9 @@ const publish = async () => { sent = null; await findButton($("#dlgfoot"), "Publ
 
 // -- the shape ---------------------------------------------------------------
 openWizard();
+/* the Advanced switch (its own test) hides some sections; this one is about
+   all of them, so it is turned on first */
+{ const s = $("#f_advanced"); s.checked = true; s.dispatchEvent(new window.Event("change")); }
 ok(headings().map(h => h.textContent).join("|") ===
    "Service|Certificate|Health check|Balancing and timeouts|Allowed networks|Rate limiting|Sign-in|Single sign-on (OIDC)|Cloudflare|Error pages|Rules",
    "the form is eleven sections, in this order: " + headings().map(h => h.textContent).join(", "));

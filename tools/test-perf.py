@@ -26,6 +26,7 @@ os.environ["HAM_DRY_RUN"] = "1"
 
 import ham; ham   # noqa: E402  (route registration)
 from ham import apply, cluster, history, peering, probe, traffic   # noqa: E402
+from ham.base import VERSION   # noqa: E402
 from ham.config import HISTORY_KEEP, load_config, save_config, shared_objects   # noqa: E402
 
 fails = []
@@ -154,13 +155,14 @@ save_config(cfg)
 me = client.get("/api/status?brief=1", headers=H).get_json()
 my_fp, my_rev = me["config_fp"], me["config_rev"]
 calls, fps = [], {}
+peer_version = ["1.100.2"]
 
 
 def fake_query(peer, timeout=None, brief=False):
     calls.append((peer["id"], brief))
     return {"id": peer["id"], "name": peer["name"], "url": peer["url"], "self": False,
             "reachable": True, "error": "", "ms": 1, "hostname": peer["name"],
-            "version": "1.100.2", "role": "passive", "haproxy": "active",
+            "version": peer_version[0], "role": "passive", "haproxy": "active",
             "keepalived": "disabled", "vips": [], "vip_held": [], "dirty": False,
             "config_rev": my_rev, "config_fp": fps[peer["id"]], "config_parts": {},
             "config_objects": {} if brief else {"haproxy.backends": [["b", "b", "ffff"]]},
@@ -177,6 +179,9 @@ ok(calls == [("p2", True), ("p3", True)] and snap["summary"]["config_agreed"],
 ok(any("still run 1.x" in w for w in snap["summary"]["warnings"]),
    "peers on 1.x are named, with what a 2.0 rule would do there")
 calls.clear()
+# On the same version: a fingerprint that differs between versions is the
+# release's doing, and is deliberately not called a disagreement.
+peer_version[0] = VERSION
 fps.update(p3="0000000000000000")
 snap = cluster.cluster_snapshot()
 ok(sorted(calls) == [("p2", False), ("p2", True), ("p3", False), ("p3", True)]
@@ -237,6 +242,28 @@ ok(took < 4, "in about one timeout rather than eight: %.1fs" % took)
 ok([r["url"] for r in results] == [e["url"] for e in entries],
    "and listed in the order they were given")
 hung.close()
+
+# ---- rendering, the one place a time is asserted ---------------------------------
+# Every save previews, every Apply renders, and a check runs haproxy -c over
+# the result: a renderer that went quadratic in the rule count would be felt
+# on every page. Four thousand rules on one listener took 0.13 s when this
+# was written; the bound is loose enough for a slow runner and tight enough
+# to catch a second pass over the rules per rule.
+from ham import haproxy   # noqa: E402
+big = load_config()
+hp = big["haproxy"]
+hp["backends"] = [{"id": "pb", "name": "many", "mode": "http", "servers": [], "enabled": True}]
+hp["conditions"] = [{"id": "pc%d" % i, "name": "host-%d" % i, "type": "host_matches",
+                     "value": "h%d.example.com" % i} for i in range(4000)]
+hp["rules"] = [{"id": "pr%d" % i, "name": "to-%d" % i, "type": "use_backend", "backend": "pb",
+                "conditions": ["pc%d" % i]} for i in range(4000)]
+hp["frontends"] = [{"id": "pf", "name": "wide", "mode": "http", "binds": "0.0.0.0:80", "enabled": True,
+                    "rules": [r["id"] for r in hp["rules"]]}]
+began = time.time()
+text = haproxy.render_haproxy(big)
+took = time.time() - began
+ok(text.count("use_backend be_many") == 4000 and took < 2,
+   "4000 rules render in well under two seconds: %.2fs for %d lines" % (took, text.count("\n")))
 
 print("\n" + ("%d failed" % len(fails) if fails else "a large installation pays once, not per object"))
 sys.exit(1 if fails else 0)

@@ -9,7 +9,7 @@ import copy
 from .base import LISTEN, PORT, _lock, app, log
 from .config import WEBUI_NAME, is_webui_cert, load_config, merged, move_to_local, promote_local, save_config, webui_object_ids
 from .util import _by_id, cert_details, cert_path, rule_cond_ids
-from . import access, apply, dnsapi, errorpages, haproxy, vrrp, wizard, oauth
+from . import access, apply, auth, dnsapi, errorpages, haproxy, vrrp, wizard, oauth
 
 # --------------------------------------------------------------------------
 
@@ -332,7 +332,19 @@ def api_webui_set():
                                 "Both addresses are served by one listener, so they must use the "
                                 "same scheme and port. This node's is %s://%s:%s."
                                 % (pub["scheme"], pub["host"], pub["port"])}), 400
-        cfg["cluster"]["ui_url"] = ("%s://%s" % (shared["scheme"], shared["host"])) if shared else ""
+        shared_url = ("%s://%s" % (shared["scheme"], shared["host"])) if shared else ""
+        if shared_url != (cfg["cluster"].get("ui_url") or ""):
+            # The shared address is the cluster's, and this route is open to a
+            # passive node for the sake of its own address. Writing the
+            # cluster's part from here moved this node's revision past the
+            # active node's, whose next push was then refused as stale.
+            read_only, why = auth.readonly_state(cfg)
+            if read_only:
+                return jsonify({"ok": False, "read_only": True, "error":
+                                "The shared address is part of the cluster's configuration, so it "
+                                "is changed on the node holding the virtual IP. This node's own "
+                                "address can still be saved here. " + why}), 409
+            cfg["cluster"]["ui_url"] = shared_url
 
         # Refuse to take a host name that already points somewhere else.
         hp = cfg["haproxy"]
@@ -401,6 +413,12 @@ def api_services():
     certs = _by_id(cfg["acme"]["certificates"])
 
     monitors = _by_id(hp["healthchecks"])
+    # Whether port 80 sends visitors on to HTTPS: one listener's setting, shared
+    # by every HTTPS service, and the wizard's own checkbox. Reported as it is,
+    # so the Edit form shows the current state rather than its default and a
+    # later edit does not turn a redirect back on that was turned off.
+    plain80 = wizard._find(hp["frontends"], lambda f: 80 in wizard._bind_ports(f) and not f.get("ssl_enabled"))
+    http_redirect = bool(plain80 and plain80.get("http_to_https"))
 
     def pool_settings(pool):
         """Everything the wizard would need to re-create this mapping unchanged."""
@@ -420,8 +438,14 @@ def api_services():
             "check_port": first.get("check_port") or "",
             "proxy_protocol": first.get("proxy_protocol") or "",
             "server_http2": bool(pool.get("server_http2") or first.get("http2")),
+            "ssl_verify": bool(first.get("ssl_verify")),
+            "sni": first.get("sni") or "",
+            "ca_file": first.get("ca_file") or "",
+            "server_extra": first.get("extra") or "",
             "timeout_connect": pool.get("timeout_connect") or "",
             "timeout_server": pool.get("timeout_server") or "",
+            "timeout_check": pool.get("timeout_check") or "",
+            "cookie_name": pool.get("cookie_name") or "",
             # Whether visitors are asked to sign in, and who is let through.
             "auth": {"enabled": bool(pool.get("auth_enabled")),
                      "groups": list(pool.get("auth_groups") or []),
@@ -539,6 +563,7 @@ def api_services():
                 "certificate_uncovered": uncovered,
                 "host": host, "path": path, "scheme": scheme,
                 "port": ports[0] if ports else None,
+                "http_redirect": http_redirect if scheme == "https" else False,
                 "targets": targets,
                 "pool": pool["name"] if pool else None,
                 "frontend": fe["name"], "frontend_id": fe["id"],

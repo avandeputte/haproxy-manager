@@ -236,6 +236,7 @@ def _service_body(s):
         body["cloudflare"] = dict(s["cloudflare"])
     for k in ("balance", "persistence", "stick_type", "stick_size", "stick_expire",
               "log_health_checks", "check_port", "proxy_protocol", "server_http2", "notify_mode",
+              "ssl_verify", "sni", "ca_file", "server_extra", "cookie_name", "timeout_check",
               "timeout_connect", "timeout_server", "allow_src", "allow_lists", "error_pages",
               "rules", "hsts", "hsts_subdomains", "rate_limit", "rate_window", "certificate_id"):
         if k in s:
@@ -567,6 +568,14 @@ TOOLS = [
              "rate_limit": {"type": ["integer", "string"]}, "rate_window": I,
              "proxy_protocol": {"type": "string", "enum": ["", "v1", "v2"]},
              "server_http2": {"type": "boolean", "description": "Speak HTTP/2 to the servers, for gRPC"},
+             "ssl_verify": {"type": "boolean", "description": "Verify the certificate of https:// servers"},
+             "sni": {"type": "string", "description": "The name https:// servers expect in the TLS "
+                                                      "handshake, verified against their certificate"},
+             "ca_file": {"type": "string", "description": "Path on the node of the CA bundle that signed "
+                                                          "the servers' certificate; empty = system store"},
+             "server_extra": {"type": "string", "description": "Extra keywords for every server line, as typed"},
+             "cookie_name": {"type": "string", "description": "For cookie stickiness: the cookie's name (SRVID)"},
+             "timeout_check": {"type": "string", "description": "How long a health check may take, e.g. 5s"},
              "notify_mode": {"type": "string", "enum": ["servers", "outage", "off"],
                              "description": "Alert when any server is lost, only when the "
                                             "service has none left, or never"},
