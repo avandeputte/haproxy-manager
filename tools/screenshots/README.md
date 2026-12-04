@@ -24,13 +24,10 @@ done
 bash tools/screenshots/demo-cluster.sh
 ```
 
-If a passive node is holding the virtual IP afterwards (nopreempt: whoever
-took it first keeps it), restart Keepalived on that node and proxy1 -- the
-highest priority -- takes over:
-
-```bash
-docker exec proxy2 supervisorctl restart keepalived
-```
+The script also starts two `db1`/`db2` containers on the same network as the
+galera service's servers (a node's own HAProxy binds 3306, so they cannot be
+listeners on a node), and hands the virtual IP to proxy1 if a joining node
+won the first election (nopreempt: whoever took it first keeps it).
 
 ## Taking them
 
@@ -38,6 +35,9 @@ docker exec proxy2 supervisorctl restart keepalived
 npm i puppeteer
 OUT=/tmp/shots BASE=http://127.0.0.1:15901 node tools/screenshots/shoot.js
 ```
+
+A `wizard-recipe.png` is committed as `publish-wizard.png`; `wizard.png` and
+`backends.png` are taken but not used by the guide.
 
 Then scale to 1600px wide and quantise to a 256-colour palette before
 committing -- the interface is flat colour and text, so a palette holds it

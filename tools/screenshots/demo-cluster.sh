@@ -31,11 +31,18 @@ done
 
 echo "== backend listeners the health checks can reach"
 # Each "application server" is a python listener on nodes 2 and 3, so the
-# targets in the pictures are addresses that answer.
+# targets in the pictures are addresses that answer. The two "database
+# servers" are containers of their own: every node's HAProxy binds port 3306
+# for the galera service, so nothing else on a node may hold it.
 for n in 2 3; do
-  for port in 9401 9402 9403 9404 3306; do
+  for port in 9401 9402 9403 9404; do
     docker exec -d proxy$n python3 -m http.server $port --bind 0.0.0.0
   done
+done
+for n in 1 2; do
+  docker rm -f db$n >/dev/null 2>&1 || true
+  docker run -d --name db$n --network shotnet --ip 172.28.0.2$n \
+    --entrypoint python3 ham-shot -m http.server 3306 --bind 0.0.0.0 >/dev/null
 done
 
 echo "== node 1 starts the cluster"
@@ -81,7 +88,7 @@ pub '{"url":"https://git.example.com","target":"http://172.28.0.13:9403","name":
 pub '{"url":"https://grafana.example.com","target":"http://172.28.0.12:9404","name":"grafana",
      "certificate":true,"health":{"type":"http","uri":"/","status":"200"},
      "auth":{"enabled":true,"groups":[],"realm":"Grafana","exempt":"172.28.0.0/24"},"apply":false}'
-pub '{"url":"tcp://0.0.0.0:3306","target":"galera1=172.28.0.12:3306, galera2=172.28.0.13:3306",
+pub '{"url":"tcp://0.0.0.0:3306","target":"galera1=172.28.0.21:3306, galera2=172.28.0.22:3306",
      "name":"galera","balance":"source","persistence":"source",
      "health":{"type":"tcp","interval":"3s"},"allow_src":"172.28.0.0/24","apply":false}'
 
@@ -94,7 +101,11 @@ echo "== a throwaway CA, so the certificates verify"
 docker exec -i proxy1 bash -s <<'EOF'
 set -e
 cd /tmp
+# a CA without the key-usage and basic-constraints extensions is refused by
+# the OpenSSL the node's Python links against, so the probes would warn
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=Demo Lab CA" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -keyout ca.key -out ca.crt 2>/dev/null
 sign(){ # name, SANs...
   local name=$1; shift
@@ -150,6 +161,31 @@ json.dump({"step": 60, "at": at, "series": series},
           open("/var/lib/haproxy-manager/traffic.json", "w"), separators=(",", ":"))
 print("   seeded", n, "samples for", len(series), "pools")
 EOF
+
+echo "== proxy1 takes the virtual IP"
+# nopreempt: whoever took the address first keeps it, and a joining node may
+# have won the first election -- or two may hold it, since a node that has
+# just joined knows only the node it joined through as a unicast peer, until
+# the push below tells it the rest. Restarting Keepalived on a holder, one at
+# a time, hands the address to the highest priority: proxy1, the node the
+# pictures are taken on, once an Apply has rewritten its keepalived.conf with
+# the peers that joined (the one at creation listed none, so it heard no one).
+# Apply pushes only from the active node, so the hand-over comes before the
+# push below.
+c -X POST $N1/api/apply -d '{}' | python3 -c 'import sys,json;print("   apply on proxy1:",json.load(sys.stdin).get("ok"))'
+sleep 4
+holders(){ for n in 1 2 3; do docker exec proxy$n ip -4 addr show eth0 | grep -q 172.28.0.250 && printf "proxy$n "; done; echo; }
+for round in 1 2 3 4 5; do
+  [ "$(holders)" = "proxy1 " ] && break
+  for n in 2 3; do
+    if docker exec proxy$n ip -4 addr show eth0 | grep -q 172.28.0.250; then
+      docker exec proxy$n supervisorctl restart keepalived >/dev/null; sleep 8
+    fi
+  done
+  sleep 4
+done
+[ "$(holders)" = "proxy1 " ] && echo "   proxy1 holds it" \
+  || echo "   held by: $(holders)-- the pictures would show a passive node"
 
 echo "== apply everywhere and let it settle"
 c -X POST $N1/api/apply -d '{}' | python3 -c 'import sys,json;print("   apply:",json.load(sys.stdin).get("ok"))'
