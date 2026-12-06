@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // One page is drawn at a time.
 //
 // Every renderer empties #content and then waits -- for /api/status, for the

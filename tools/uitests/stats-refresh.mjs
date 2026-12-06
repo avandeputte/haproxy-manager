@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The Statistics page refreshes every five seconds.
 
    Rebuilding it wholesale made it blink: emptying the container takes

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The condition wizard, from the browser's side: reachable from the
  * Conditions page, one type's fields at a time, Try it sends the sample and
  * draws both verdicts, and an existing condition comes back as it is. */

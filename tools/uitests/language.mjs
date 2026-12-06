@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* A language pinned on the account, over the browser's.
  *
  * The browser here asks for Dutch. The mechanism: a remembered choice wins

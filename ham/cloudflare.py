@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Cloudflare Tunnel: services reached through Cloudflare, with Access in front.
 
 cloudflared runs beside HAProxy on every node and holds an outbound

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Every value a record carries is written into a table cell as text, never as
    markup. Two cells -- a pool's balance algorithm and a monitor's interval --
    were once written raw, so a value saved through the API as <img onerror=...>

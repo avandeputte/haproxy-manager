@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // An object a service owns must be marked in the table and warned about in the
 // editor; a hand-made one must be left alone.
 import "./stub-dom.mjs";

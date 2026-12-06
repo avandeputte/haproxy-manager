@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """What is typed is what haproxy.cfg says -- pinned, with HAProxy's own verdict.
 
 `haproxy -c` accepts a great many lines that do not mean what was typed: a

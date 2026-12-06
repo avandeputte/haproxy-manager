@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The sparklines.
 
    No build step and no external script may load, so these are drawn by hand.

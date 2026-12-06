@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The publish wizard as sections.
  *
  * The form grew a field at a time until it was a wall. It is now a handful

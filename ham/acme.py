@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Certificates through acme.sh, and the renewal timer."""
 
 from datetime import datetime

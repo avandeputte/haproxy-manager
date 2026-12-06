@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # A three-node cluster holding made-up data, for the documentation screenshots.
 #
 # Everything in the pictures is the real application doing real work: VRRP

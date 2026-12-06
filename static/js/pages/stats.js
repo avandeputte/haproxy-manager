@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 import { $, api, pageGuard, esc } from "../core.js";
 import { t } from "../i18n.js";
 import { trafficSpark } from "../sparkline.js";

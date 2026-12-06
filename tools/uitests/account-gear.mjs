@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 let parseHTML;
 for (const where of ["linkedom", process.env.LINKEDOM]) {
   if (!where) continue;

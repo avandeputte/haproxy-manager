@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Publish every recipe against a running node and read what it generated.
 
 A recipe that produces a configuration HAProxy rejects, or that quietly loses

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Editing a service must send the redirect as it is, not as the form's default.
  *
  * The HTTP-to-HTTPS redirect is one checkbox on the publish form, on by

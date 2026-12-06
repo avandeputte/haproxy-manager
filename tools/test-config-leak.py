@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The "took a configuration and then did not match it" warning (issue #44).
 
 It is meant for one thing: something belonging to one node sitting inside the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Requiring a sign-in, from the wizard's side.
  *
  * What the form sends is the whole feature as far as the browser is concerned:

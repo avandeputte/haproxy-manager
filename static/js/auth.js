@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 import { setUnauthorisedHandler } from "./core.js";
 import { $, api, btn, closeDlg, esc, fieldEl, fieldRow, openDlg } from "./core.js";
 import { LANGUAGES, chosenLanguage, currentLanguage, detectLanguage, rememberLanguage, resolveLanguage, t, tn } from "./i18n.js";

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The optional second factor: the arithmetic, and the doors it guards.
 
 The TOTP arithmetic is pinned to the RFC 4226 test vectors -- a code that

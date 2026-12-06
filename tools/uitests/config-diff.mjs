@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* What the nodes disagree about.
 
    The first version of this said "they differ in haproxy.backends" and left

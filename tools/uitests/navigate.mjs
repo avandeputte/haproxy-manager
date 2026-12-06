@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Visit every entry in the navigation and fail if a page reports a name it
 // does not have.
 //

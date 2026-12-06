@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The login screen's second step must survive the background pollers.
  *
  * After a session expires, the 10-second status tick keeps firing, every

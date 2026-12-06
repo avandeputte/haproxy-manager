@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The Cloudflare page, from the browser's side: the fields, what Save sends,
  * the install button on a node without cloudflared, and the buttons that
  * only a connected tunnel has. */

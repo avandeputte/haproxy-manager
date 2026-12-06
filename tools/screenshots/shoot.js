@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Screenshots of the running app, for the documentation.
 
    Drives a real browser against a real node holding made-up data, rather than

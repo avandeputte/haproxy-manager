@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """How acme.sh is run, and what an issuance leaves on disk.
 
     python3 tools/test-acme-runs.py

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Single sign-on: the OIDC provider services can send their visitors to. */
 import { $, api, btn, esc, fieldRow, pageGuard, readForm } from "../core.js";
 import { t } from "../i18n.js";

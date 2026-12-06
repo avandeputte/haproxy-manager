@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """A day of traffic history, so "when did this start failing" has an answer."""
 
 from datetime import datetime

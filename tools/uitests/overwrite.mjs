@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Overwriting another node's configuration.
 
    This is the destructive one: it throws away whatever is on the other node.

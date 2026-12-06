@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The shared configuration as it was, and the way back to it.
 
 The snapshots themselves are written by save_config, because that is the one

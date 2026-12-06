@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Every name a module uses must be declared in it, imported, or a real global.
 // A missing import is silent until the page runs, so this is the check that
 // replaces "it looked right".

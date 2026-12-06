@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The fixes from the code reviews, pinned so they cannot quietly regress.
 
 Each of these was a real defect: a password change that left stolen sessions

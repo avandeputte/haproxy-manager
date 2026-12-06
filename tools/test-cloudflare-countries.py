@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Cloudflare: a service limited to countries, by a Firewall custom rule.
 
     HAM_DATA_DIR=/tmp/x python3 tools/test-cloudflare-countries.py

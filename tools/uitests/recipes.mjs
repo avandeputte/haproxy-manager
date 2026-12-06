@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Choosing a recipe must fill the wizard in. A picker that looks right and
 // changes nothing would be worse than no picker.
 import "./stub-dom.mjs";

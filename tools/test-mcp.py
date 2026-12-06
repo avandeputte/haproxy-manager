@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The MCP server at /mcp: off until turned on, its own token, read-only until
 changes are allowed, secrets kept back, and a change asked of a passive node
 made on the active one.

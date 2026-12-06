@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* DNS alias mode from the browser's side: the challenge type editor has the
  * alias field, and the certificate wizard shows it for a new DNS-01 challenge
  * type only -- and sends it only then, so a value left in the hidden row

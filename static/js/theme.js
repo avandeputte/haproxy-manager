@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Light or dark, or whichever the machine is set to.
 
    The choice belongs to the account, so it follows the person between

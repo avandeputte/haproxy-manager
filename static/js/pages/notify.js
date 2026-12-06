@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 import { $, api, pageGuard, btn, closeDlg, esc, fieldRow, localTime, openDlg, readForm } from "../core.js";
 import { t } from "../i18n.js";
 

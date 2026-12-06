@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The beta channel, from the Updates page.
 
    The switch is on the page that shows the offer, and changing it has to

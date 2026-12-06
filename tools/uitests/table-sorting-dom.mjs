@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Prove the DOM half works against a real DOM, not a stub: clicking a heading
 // must actually reorder the rows in the document.
 // Needs a real DOM, which is not worth a dependency in the repository:

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The sign-in a service can ask visitors for.
 
 Two things are pinned here. The first is the password format: HAProxy reads

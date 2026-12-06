@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 import { $, ADCS_FIELDS, CA_CHOICES, CA_NO_EAB, api, btn, closeDlg, esc, fieldRow, list, lists, localTime, openDlg, readForm, showText, download } from "../core.js";
 import { E } from "../entities.js";
 import { t, tn } from "../i18n.js";

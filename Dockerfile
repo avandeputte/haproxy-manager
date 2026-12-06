@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # haproxy-manager -- all-in-one image.
 #
 # The app is a control plane for HAProxy + Keepalived + acme.sh, so the image

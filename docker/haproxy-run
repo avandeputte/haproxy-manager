@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # On a fresh container there is no haproxy.cfg until the first Apply in the UI.
 # Wait for it, then exec haproxy in master-worker foreground mode so that the
 # supervised PID is the master and SIGUSR2 performs a seamless reload.

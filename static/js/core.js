@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 "use strict";
 import { t } from "./i18n.js";
 import { state } from "./state.js";

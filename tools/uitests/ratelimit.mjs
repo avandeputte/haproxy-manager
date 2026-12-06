@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* A rate limit per client, from the wizard's side.
  *
  * Rate limiting is a section of the form: one checkbox, and behind it two

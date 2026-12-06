@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The field lists live twice -- once in the browser, once on the server --
  * and nothing joined them until now. A field the form sends that the server
  * never reads is a setting that silently does nothing; a value the server

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """An MCP server: this node's API as tools an assistant can call.
 
 Model Context Protocol over its Streamable HTTP transport, in the part a tool

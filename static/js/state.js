@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Shared mutable state.
  *
  * One object rather than seven exported `let`s: a module cannot assign to

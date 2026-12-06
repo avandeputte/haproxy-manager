@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // The UI speaks the browser's language, all of it.
 //
 // Two halves. The first is the mechanism: the language is picked from the

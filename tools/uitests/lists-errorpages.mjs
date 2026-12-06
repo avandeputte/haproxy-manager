@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Address lists, any-of rules and error pages, from the browser's side.
  *
  * The API tests check what is stored and rendered; this checks the pages

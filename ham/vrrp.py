@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Which addresses Keepalived should use for unicast VRRP."""
 
 from flask import jsonify

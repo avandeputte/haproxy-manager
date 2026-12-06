@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* A service limited to countries, from the browser's side: the field in the
  * Cloudflare section, the list saying which countries, Edit bringing them
  * back into the form, and what Save sends. */

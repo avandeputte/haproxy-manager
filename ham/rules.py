@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The rule wizard: a rule built in one place, attached where it applies.
 
 A rule made on the Rules page did nothing until the Public Service it was

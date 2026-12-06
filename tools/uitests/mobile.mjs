@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* What makes the UI usable on a phone.
  *
  * Two mechanisms, neither visible from reading a page: every cell carries the

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # Every front-end check, in the order that fails fastest.
 #
 # Most of these need a real DOM, and without one each skips itself with a line

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """What acme.sh is never given: a value it would keep as shell code.
 
 acme.sh stores the account e-mail, the DNS hook name and the domain names in

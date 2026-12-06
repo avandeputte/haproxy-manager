@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Timestamps are shown on the reader's clock, not the server's.
  *
  * The server speaks UTC everywhere; the browser is the only place that knows

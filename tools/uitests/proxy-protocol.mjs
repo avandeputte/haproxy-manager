@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The PROXY protocol, from the forms' side.
  *
  * A Real Server has a select -- off, version 1, version 2 -- and the server

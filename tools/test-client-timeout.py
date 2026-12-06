@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """A service that waits longer than the listener lends it its patience. Issue #37.
 
     HAM_DATA_DIR=/tmp/x python3 tools/test-client-timeout.py

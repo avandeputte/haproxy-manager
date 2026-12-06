@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The configuration store: defaults, migrations, atomic save."""
 
 from datetime import datetime

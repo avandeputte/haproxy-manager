@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* What a large installation sends to the browser, from the browser's side.
  *
  * The API tests check that a narrower traffic answer and a brief status

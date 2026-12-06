@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The History page: what it lists, what a diff shows, what Restore sends.
  *
  * The page exists for the worst day, which is exactly when nobody reads

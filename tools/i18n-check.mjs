@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Every string the UI shows has a translation in every language, or this
 // fails. The dictionaries are keyed by the English, so a string added to the
 // source is shown in English until each dictionary learns it -- silently,

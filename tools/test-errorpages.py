@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Custom error pages: in the configuration, on every node's disk, in the file.
 
     HAM_DATA_DIR=/tmp/x python3 tools/test-errorpages.py

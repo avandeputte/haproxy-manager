@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The grace period on "the nodes no longer hold the same configuration".
 
 Saving a change makes the cluster disagree by design -- the peers catch up

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* CrowdSec: the bouncer on every node, and what HAProxy does with its answers. */
 import { $, api, btn, esc, fieldRow, list, readForm, showText } from "../core.js";
 import { t } from "../i18n.js";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* A custom ACME server from the browser's side: the account editor and the
  * certificate wizard show the directory URL and the CA certificate to trust
  * only for "custom", and send them; the accounts list and the wizard's

@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # Runs the CrowdSec SPOA bouncer under supervisord, and keeps running it.
 #
 # The bouncer halts when the CrowdSec LAPI cannot be reached at startup --

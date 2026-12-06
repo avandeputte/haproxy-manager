@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Home Assistant, by MQTT discovery.
 
 Retained discovery messages make the entities appear in Home Assistant by

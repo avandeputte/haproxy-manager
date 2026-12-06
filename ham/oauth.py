@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Single sign-on for published services, through any OpenID Connect provider.
 
 HAProxy cannot speak OIDC, and this app must not sit in the traffic path --

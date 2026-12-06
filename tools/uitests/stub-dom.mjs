@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // A DOM stub good enough to render this UI in node. It grows when the app
 // uses something it does not have yet -- that is the stub catching up, not a
 // bug in the app.

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # Refresh the fixtures in navigate.mjs from a real node, so the shapes the
 # pages are tested against are the shapes the API actually returns.
 #   ./tools/uitests/capture-fixtures.sh http://127.0.0.1:8080 user password

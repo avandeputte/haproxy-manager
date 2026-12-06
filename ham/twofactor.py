@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """A second factor for the sign-in, for whoever wants one.
 
 Time-based one-time passwords, RFC 6238: the standard six digits every

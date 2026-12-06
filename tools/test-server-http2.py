@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """HTTP/2 to a Real Server, and what it renders to. Issue #37.
 
     HAM_DATA_DIR=/tmp/x python3 tools/test-server-http2.py

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The URL probes: what is probed, and what each outcome is called.
 
 The extractor is checked against the objects the wizard builds, and the probe

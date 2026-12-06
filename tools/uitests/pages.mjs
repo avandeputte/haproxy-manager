@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // The page harnesses, now importing the real modules instead of slicing text
 // out of index.html and eval-ing it. Same assertions as before.
 import fs from "node:fs";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Copying the login to the other nodes.
 
    The failure that matters is the quiet one: the password changes here, one

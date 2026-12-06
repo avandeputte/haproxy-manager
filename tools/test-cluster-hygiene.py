@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """What a node must and must not do with what the other nodes send it.
 
 Each of these was a real defect found by the November 2026 review: a push

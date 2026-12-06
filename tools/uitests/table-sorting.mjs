@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Sorting is separated from the DOM so the part that decides the order can be
 // checked directly. These are the shapes real columns hold.
 import "./stub-dom.mjs";

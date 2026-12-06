@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* A page that awaits the server must not paint once the person has moved on.
  *
  * Save on these pages draws the page again by calling its own renderer, not

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Français.
 
    Keyed by the English exactly as it appears in the source. A {placeholder}

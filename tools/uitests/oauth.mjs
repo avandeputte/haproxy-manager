@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Single sign-on, from the browser's side.
  *
  * What the wizard sends is the contract: flat oauth_enabled / oauth_allow

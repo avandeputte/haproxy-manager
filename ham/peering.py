@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The other nodes: settings, testing, and asking how they are."""
 
 from flask import abort

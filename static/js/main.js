@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Entry point. Imports every page, tells the shell about them, and starts. */
 import { refreshWho, showLogin } from "./auth.js";
 import { $, enhanceTables } from "./core.js";

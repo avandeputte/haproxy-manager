@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Users and groups for the sign-in HAProxy can put in front of a service.
 
 These are not accounts for this management UI. They are the credentials a

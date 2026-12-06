@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # Runs after install and after upgrade, on both .deb and .rpm.
 # Must be idempotent: an upgrade runs it again over a working installation.
 set -e

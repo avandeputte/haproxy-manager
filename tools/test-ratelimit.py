@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """A rate limit per client address on a pool, and what it renders to.
 
     HAM_DATA_DIR=/tmp/x python3 tools/test-ratelimit.py

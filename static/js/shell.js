@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The application shell: the sidebar, routing, the header status and Apply.
  *
  * The page renderers are handed in by main.js rather than imported here. That

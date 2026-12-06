@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The publish form's Advanced switch.
  *
  * Most services are a name, an address and a check; the rest of the form is

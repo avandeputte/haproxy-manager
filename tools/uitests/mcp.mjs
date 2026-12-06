@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Settings > MCP server: on and off, read-only or changes allowed, a token
  * that can be shown again, and what to give each client, with the token in
  * it once shown. The tools are on the documentation site, linked. */

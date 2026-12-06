@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The MQTT client's bytes, and the entities Home Assistant is offered.
 
 The client is checked at the byte level -- a CONNECT packet is a contract

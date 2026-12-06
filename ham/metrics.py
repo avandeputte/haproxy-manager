@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """What Prometheus should know, in the format it reads.
 
 One endpoint, no client library -- the exposition format is lines of text,

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Certificates from Active Directory Certificate Services, through the
 acme2certifier the node runs for an issuance.
 

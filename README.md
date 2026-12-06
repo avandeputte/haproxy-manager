@@ -114,3 +114,9 @@ production cluster, the native install is the better fit.
 
 **→ [Full Docker guide](https://ham.iothing.net/docs/install-docker/)** — images and tags, compose,
 networking modes, volumes, environment, health, logs, upgrading and limitations.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE); every source file carries an SPDX line
+saying so. The two Proxmox helper scripts build on the community-scripts template
+and keep its MIT terms, as their headers state.

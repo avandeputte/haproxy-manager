@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Cloudflare Tunnel: what HAProxy is told, what Cloudflare is told, and in what order.
 
     HAM_DATA_DIR=/tmp/x python3 tools/test-cloudflare.py

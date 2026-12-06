@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """CrowdSec: the bouncer beside HAProxy, and what HAProxy asks it.
 
 CrowdSec decides who is banned from what its agents see across the fleet;

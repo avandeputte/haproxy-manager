@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Pausing a service from the Services page.
  *
  * The table has to say a service is paused, the button has to read the other

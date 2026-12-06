@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The configuration history: what is kept, what a diff says, what Restore does.
 
 The property that matters most is the last one checked: a state adopted from a

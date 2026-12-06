@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The rule wizard, from the browser's side.
  *
  * The API test checks what the request builds; this checks the dialog sends

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* A page asks the server for what it needs together, and for each thing once.
  *
  * The Overview drew its cluster card and waited for it before asking for the

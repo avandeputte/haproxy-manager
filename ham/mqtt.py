@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """An MQTT 3.1.1 client, just large enough for Home Assistant.
 
 Vendored for the same reason as the password hashing and the QR encoder: one

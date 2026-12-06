@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Cloudflare: the tunnel services are published through, and cloudflared on this node. */
 import { $, api, btn, esc, fieldRow, pageGuard, readForm, showText } from "../core.js";
 import { t } from "../i18n.js";

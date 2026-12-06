@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Active Directory Certificate Services, through acme2certifier.
 
 AD CS does not speak ACME. acme2certifier is an ACME server that passes

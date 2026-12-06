@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Minimal syslog collector for the container image.
 
 HAProxy and Keepalived can only log through syslog, and the image has no

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """A QR code encoder, just large enough for an otpauth:// URI.
 
 Written out here rather than imported because the app has no dependencies

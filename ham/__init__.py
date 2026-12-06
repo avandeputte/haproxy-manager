@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """The application, split by subject.
 
 app.py is the entry point -- the command line, the background threads and

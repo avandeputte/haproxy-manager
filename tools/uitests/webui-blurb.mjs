@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The Web UI access page opens by telling you what it is for. That sentence
    used to say "instead of http://<the host you are on>", which is wrong the
    moment the page has worked: you are then reading it through the published

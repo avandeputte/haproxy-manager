@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 import { $, HEALTH_LABEL, PROXY_OPTIONS, api, btn, closeDlg, esc, fieldEl, fieldRow, list, openDlg, readForm, selectOption, showText, trimHaproxy } from "../core.js";
 import { describeList, describePage, describeRule } from "../entities.js";
 import { t } from "../i18n.js";

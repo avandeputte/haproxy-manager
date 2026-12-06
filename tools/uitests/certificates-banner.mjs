@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 import "./stub-dom.mjs";
 import fs from "node:fs";
 const src = fs.readFileSync("tools/uitests/navigate.mjs","utf8");

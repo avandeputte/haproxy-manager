@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 #
 # haproxy-manager installer for Debian-based distributions (Debian, Ubuntu, ...).
 #

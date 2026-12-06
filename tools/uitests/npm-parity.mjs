@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* The NPM-parity features from the browser's side: the publish wizard's
  * redirect mode and HSTS, the settings for unknown hosts, IPv6 and the
  * WebSocket timeout, and the certificate page's upload, replace and download. */

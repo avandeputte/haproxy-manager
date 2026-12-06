@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Custom error pages: what HAProxy answers with when it cannot forward.
 
 A page is part of the shared configuration, so it reaches every node the way

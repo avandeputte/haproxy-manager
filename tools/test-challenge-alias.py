@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """DNS alias mode: a challenge type's alias domain is validated when it is
 saved and reaches acme.sh as --challenge-alias, once per alias.
 

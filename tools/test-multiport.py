@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """One service, several ports.
 
     HAM_DATA_DIR=/tmp/x python3 tools/test-multiport.py

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Enrolling a second factor sends the password along with the proof.
 //
 // The server refuses an enrolment that carries no password, so that a stolen

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Active Directory Certificate Services from the browser's side: the account
  * editor and the certificate wizard show the CA server, template and
  * credentials for "adcs" only, with the CA name and domain for MS-ICPR and

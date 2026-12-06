@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Single sign-on: the cookie, the flow's guards, and what gets rendered.
 
 The enforcement lives in haproxy.cfg, so the renderer's output is the

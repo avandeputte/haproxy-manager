@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Load the real module graph under a stub DOM. Linking catches every
 // import/export mismatch; evaluating catches anything missing at module top
 // level. This is what "it still loads" means without a browser.

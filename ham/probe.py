@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Ask for the published names the way a visitor would.
 
 Every other check here looks at a piece: the backends' health checks watch the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 // Open the dialogs. Rendering a page does not exercise them, which is how a
 // dialog that threw before it could open shipped: the button did nothing and
 // every test still passed.

@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 # Runs cloudflared under supervisord, for services published through a
 # Cloudflare Tunnel.
 #

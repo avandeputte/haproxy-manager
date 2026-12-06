@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Alex Van de Putte
 /* Updating the whole cluster from one node.
 
    The failure that matters is a node that does not take the instruction:

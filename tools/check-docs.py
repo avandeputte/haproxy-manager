@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Alex Van de Putte
 """Check that the documentation still describes the code.
 
 Documentation goes stale silently: a route is added, a default changes, an
