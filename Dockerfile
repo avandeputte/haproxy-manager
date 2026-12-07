@@ -19,10 +19,10 @@ FROM debian:trixie-slim
 ARG HAPROXY_BRANCH=3.4
 # Normally empty: the newest point release of the branch. Set to one point
 # release when the newest cannot be installed -- 3.4.9-1~bpo13+1 was built
-# against a libpcre2 (10.47) that Debian 13 does not have, so apt refuses it
-# and does not fall back on its own. Empty this again once a later 3.4
-# package installs on trixie.
-ARG HAPROXY_PIN=3.4.8
+# against a libpcre2 (10.47) that Debian 13 does not have, so apt refused it
+# and did not fall back on its own, until the +2 rebuild. Apt refuses, it does
+# not fall back, so a broken package shows as a failed build, not an old one.
+ARG HAPROXY_PIN=
 ARG ACME_VERSION=3.1.7
 # acme2certifier, for certificates from Active Directory Certificate Services
 # (ham/adcs.py pins the same release for nodes that install it on demand).
