@@ -79,8 +79,13 @@ spoe-message crowdsec-tcp
     event on-client-session
 %(body)s
 # Asked per request: the headers carry the host and the captcha cookie.
+# url is what AppSec is asked about, and it has to be the target in origin
+# form (/path?query): HAProxy's url sample is the target as it arrived, which
+# for every HTTP/2 request and for some HTTP/1 clients is the absolute form
+# (https://host/path), and CrowdSec 1.8.3 refuses that as a malformed URI,
+# answering 403 to all of it. pathq is the same target in origin form.
 spoe-message crowdsec-http-no-body
-    args remediation=var(txn.crowdsec.remediation) id=unique-id method=method path=path query=query version=req.ver headers=req.hdrs url=url ssl=ssl_fc src-ip=src src-port=src_port
+    args remediation=var(txn.crowdsec.remediation) id=unique-id method=method path=path query=query version=req.ver headers=req.hdrs url=pathq ssl=ssl_fc src-ip=src src-port=src_port
 
 spoe-group crowdsec-http-no-body
     messages    crowdsec-http-no-body
@@ -88,7 +93,7 @@ spoe-group crowdsec-http-no-body
 _SPOE_BODY = """
 # Asked per request, for AppSec: the same, and the body with it.
 spoe-message crowdsec-http-body
-    args remediation=var(txn.crowdsec.remediation) id=unique-id method=method path=path query=query version=req.ver headers=req.hdrs body=req.body url=url ssl=ssl_fc src-ip=src src-port=src_port
+    args remediation=var(txn.crowdsec.remediation) id=unique-id method=method path=path query=query version=req.ver headers=req.hdrs body=req.body url=pathq ssl=ssl_fc src-ip=src src-port=src_port
 
 spoe-group crowdsec-http-body
     messages    crowdsec-http-body

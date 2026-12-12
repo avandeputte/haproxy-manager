@@ -145,6 +145,15 @@ ok("use-backend crowdsec-spoa" in CROWDSEC_SPOE.read_text() and "crowdsec-http-n
 ok(re.search(r"^\s+log\s+global\n\s+option\s+dontlog-normal$", CROWDSEC_SPOE.read_text(), re.M)
    and "dontlog-normal" in crowdsec.SPOE_APPSEC,
    "and logs its failures only, not two lines for every request that went well")
+# Issue #51: CrowdSec 1.8.3 refuses a target in absolute form (https://host/path)
+# as malformed, and HAProxy's url sample is exactly that for every HTTP/2
+# request, so AppSec answered 403 to all of HTTP/2. The bouncer is handed the
+# target in origin form instead, and the request to the servers is not touched.
+ok(all("url=pathq" in m and "url=url" not in m for m in (crowdsec.SPOE, crowdsec.SPOE_APPSEC))
+   and crowdsec.SPOE_APPSEC.count("url=pathq") == 2,
+   "AppSec is asked about the target in origin form, in both messages (#51)")
+ok(not re.search(r"replace-(uri|path)", haproxy.render_haproxy(cfg)),
+   "and the request the servers get is left as it came")
 ok(crowdsec.write_files(cfg) == [], "written once; unchanged files are left alone")
 text = haproxy.render_haproxy(cfg)
 fe = text[text.index("frontend fe_http-80"):text.index("\n\n", text.index("frontend fe_http-80"))]
