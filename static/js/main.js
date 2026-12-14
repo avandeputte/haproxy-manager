@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Alex Van de Putte
 /* Entry point. Imports every page, tells the shell about them, and starts. */
-import { refreshWho, showLogin } from "./auth.js";
+import { refreshWho, renderOwnAccount, showLogin } from "./auth.js";
 import { $, enhanceTables } from "./core.js";
 import { E, renderEntity, renderSettings } from "./entities.js";
 import { initLanguage, translateStatic } from "./i18n.js";
@@ -23,7 +23,7 @@ import { renderUpdates } from "./pages/updates.js";
 import { renderWatchdog } from "./pages/watchdog.js";
 import { renderWebui } from "./pages/webui.js";
 import { state } from "./state.js";
-import { boot, buildNav, doApply, route, setPages, setRenderers, wireNav } from "./shell.js";
+import { boot, buildNav, doApply, ownAccountOnly, route, setPages, setRenderers, wireNav } from "./shell.js";
 
 /* The language first, and before anything else runs: every label below is
    drawn in it, and a menu painted in English and repainted a moment later in
@@ -53,7 +53,7 @@ new MutationObserver(upgrade).observe(content,{childList:true,subtree:true});
 
 setPages(P);
 setRenderers({entities:E, entity:renderEntity, settings:renderSettings,
-              overview:renderOverview});
+              overview:renderOverview, own:renderOwnAccount});
 buildNav();
 wireNav();
 $("#applybtn").onclick=doApply;
@@ -64,5 +64,5 @@ window.addEventListener("hashchange",route);
   if(state.who.needs_setup){showLogin(true);return;}      // first run: create an administrator
   if(!state.who.authenticated){showLogin(false);return;}
   boot();                                           // no hash => Overview
-  maybeSetupWizard();                               // fresh install => offer the setup wizard
+  if(!ownAccountOnly())maybeSetupWizard();          // fresh install => offer the setup wizard
 })();

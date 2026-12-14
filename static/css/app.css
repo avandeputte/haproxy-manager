@@ -341,3 +341,11 @@ th.sorted-desc::after{border-top-color:var(--line)}
 .spark{display:inline-block;vertical-align:middle}
 /* the wizards' condition rows: five controls in a line on a desk, a stack on a phone */
 @media (max-width:680px){.condrow{flex-direction:column;align-items:stretch}.condrow input,.condrow select{width:100% !important}}
+
+/* Signed in without being an administrator: one page, their own account. The
+   menu keeps its room, so the name and Sign out stay where they always are. */
+body.ownonly #navlinks{visibility:hidden}
+body.ownonly #applybtn,body.ownonly #nodestrip,body.ownonly #banner{display:none}
+.ownnote{background:var(--note-bg);border:1px solid var(--note-edge);color:var(--note-ink);
+  border-radius:6px;padding:11px 14px;font-size:13px;margin-bottom:14px}
+.ownnote b{display:block;margin-bottom:2px}

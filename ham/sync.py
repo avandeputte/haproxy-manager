@@ -448,8 +448,19 @@ def api_sync_pull():
 
     A read, so a passive node can still serve it. Asking it to push would be
     refused by the read-only rule, which left a joining node with nothing.
+
+    For a node, which presents the API key -- not for a browser. What is
+    handed over is everything the nodes share as they share it: the private
+    keys of the certificates, the credentials of DNS providers and, since the
+    user list became the accounts for this UI, what every person on it signs
+    in with. A session reads none of that anywhere else, and one administrator
+    is not to read another's second factor here.
     """
     cfg = load_config()
+    if not auth.key_matches(cfg["local"].get("api_key"), request.headers.get("X-API-Key")):
+        return jsonify({"ok": False, "hostname": socket.gethostname(),
+                        "error": "%s hands the shared configuration to a node presenting "
+                                 "its API key, not to a session" % socket.gethostname()}), 403
     caller = (request.args.get("node_url") or "").strip().rstrip("/")
     payload = shared_payload(cfg)
     payload["peers"] = mesh_for(cfg, {"id": None, "url": caller})

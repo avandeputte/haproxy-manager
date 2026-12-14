@@ -934,6 +934,15 @@ def render_haproxy(cfg):
                 # into something nobody would recognise.
                 realm = re.sub(r'["\\\n]', "", be.get("auth_realm") or be.get("name") or "Restricted")
                 A('    http-request auth realm "%s" unless %s{ %s }' % (realm, skip, test))
+                if access.admins_at_services(cfg):
+                    # Somebody HAProxy checks is also an administrator of
+                    # this UI, and their password opens it. HAProxy has
+                    # checked it; the application behind this service has no
+                    # business being handed it as well. Only theirs: another
+                    # visitor's header goes on as it always has, for the
+                    # application that reads the name out of it.
+                    A("    http-request del-header Authorization if { http_auth_group(%s) %s }"
+                      % (access.USERLIST, access.ADMIN_GROUP))
         if sso_ready and mode == "http":
             # The browser offers the domain-wide SSO cookie to every service
             # on the domain; no server behind any pool has business holding a

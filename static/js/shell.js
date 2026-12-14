@@ -140,6 +140,14 @@ export function route(){
 async function draw(){
   if(state.pageTimer){clearTimeout(state.pageTimer);state.pageTimer=null;}
   setNavOpen(false);
+  /* Somebody on the user list who does not administer the cluster has one
+     page, whatever the address bar says: their own account. */
+  if(ownAccountOnly()){
+    $("#pagetitle").textContent=t("Your account");
+    try{await render.own();}
+    catch(e){$("#content").innerHTML='<div class="card"><div class="bd">'+esc(e.message)+"</div></div>";}
+    return;
+  }
   const key=location.hash.replace(/^#\//,"");
   document.querySelectorAll("#nav a.item").forEach(a=>{
     const on=a.dataset.key===key;
@@ -236,7 +244,22 @@ export function renderBanner(st){
   box.appendChild(act);b.appendChild(box);
 }
 
+/* Signed in, and not an administrator: whoami says so with admin:false. Only
+   that -- a whoami that does not say is the node's own administrator's. */
+export function ownAccountOnly(){
+  return !!(state.who&&state.who.authenticated&&state.who.admin===false);
+}
+
 export function boot(){
+  /* The menu, Apply and the node strip are for whoever runs the cluster. The
+     class is set here, at every sign-in, so signing in as somebody else on
+     the same page puts them back. */
+  document.body.classList.toggle("ownonly",ownAccountOnly());
+  if(ownAccountOnly()){
+    if(state.ticker){clearInterval(state.ticker);state.ticker=null;}
+    route();
+    return;
+  }
   route();refreshStatus();
   /* The id is kept so signing out (or a session expiring) can stop it: a
      ticker left running against a dead session throws a 401 at the login

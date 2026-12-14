@@ -12,9 +12,9 @@ import socket
 import uuid
 
 from .base import _lock, app
-from .config import (DEFAULT_CONFIG, VALID_COLLECTIONS, _merge_defaults, load_config, 
+from .config import (DEFAULT_CONFIG, USER_SECRET_KEYS, VALID_COLLECTIONS, _merge_defaults, load_config, 
     save_config)
-from . import haproxy, keepalived, vrrp
+from . import access, haproxy, keepalived, vrrp
 
 # --------------------------------------------------------------------------
 
@@ -78,7 +78,7 @@ def api_export_config():
     keeps the stored ones, a restore elsewhere asks for them again.
     """
     cfg = load_config()
-    users = [{k: v for k, v in u.items() if k != "hash"}
+    users = [{k: v for k, v in u.items() if k not in USER_SECRET_KEYS and k != "totp_enabled"}
              for u in (cfg.get("access") or {}).get("users") or []]
     payload = {
         "format": BACKUP_FORMAT,
@@ -151,16 +151,12 @@ def api_import_config():
         if isinstance(part, dict):
             # A backup carries no passwords. A user who is already here keeps
             # the one this node has -- restoring a backup should not log
-            # everybody out of the services they can currently reach.
-            had = {u.get("id"): u.get("hash") for u in (cfg.get("access") or {}).get("users") or []}
-            users = []
-            for u in part.get("users") or []:
-                if not isinstance(u, dict):
-                    continue
-                u = dict(u)
-                u.setdefault("id", str(uuid.uuid4()))
-                u["hash"] = had.get(u["id"], "")
-                users.append(u)
+            # everybody out of the services they can currently reach -- and
+            # keeps the second factor and the standing they have now; one who
+            # is not here comes back with neither, and is no administrator
+            # until somebody here says so.
+            users = access.keep_accounts((cfg.get("access") or {}).get("users"),
+                                         part.get("users"))
             groups = [g for g in part.get("groups") or [] if isinstance(g, dict)]
             for g in groups:
                 g.setdefault("id", str(uuid.uuid4()))

@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Alex Van de Putte
-"""Sessions for people, an API key for peers and scripts."""
+"""Sessions for people, an API key for peers and scripts.
+
+Two kinds of people sign in here. The node's own administrator -- one login
+per node, kept on the node, the way in that needs nothing else to be working
+-- and the people on the shared user list (access.py) whom an administrator
+has let in, each with their own password and second factor, the same on every
+node. Of those, administrators get everything; anyone else gets their own
+account and nothing more.
+"""
 
 from datetime import datetime
 from datetime import timezone
@@ -16,15 +24,23 @@ import socket
 import time
 
 from .base import PORT, STATIC_DIR, VERSION, _lock, app, log
-from .config import load_config, save_config
+from flask import has_request_context
+import threading
+
+from .config import config_hash, load_config, save_config, set_author
 from .util import run
-from . import sync, twofactor, vrrp
+from . import access, sync, twofactor, vrrp
 
 # --------------------------------------------------------------------------
 # authentication: interactive login for people, API key for the peer/scripts
 # --------------------------------------------------------------------------
 
-PBKDF2_ITERATIONS = 240000
+# The cost of the password digest, PBKDF2-HMAC-SHA256: what OWASP asks of it
+# (600,000 since 2023). Each record names the cost it was made with, so a
+# password set before this still verifies and is brought up to it when it is
+# next changed; a record that names none dates from when there was one cost.
+PBKDF2_ITERATIONS = 600000
+PBKDF2_ITERATIONS_UNNAMED = 240000
 SESSION_COOKIE = "ham_session_" + hashlib.sha256(
     ("%s:%s" % (socket.gethostname(), PORT)).encode()).hexdigest()[:8]
 # "ip:<address>" or "user:<name>" -> [failure count, locked-until timestamp].
@@ -73,9 +89,9 @@ def https_request():
         (request.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
 
 
-def _set_session_cookie(resp, cfg, username, unlocked=False):
+def _set_session_cookie(resp, cfg, username, unlocked=False, person=None):
     resp.set_cookie(
-        SESSION_COOKIE, make_session(cfg, username, unlocked=unlocked),
+        SESSION_COOKIE, make_session(cfg, username, unlocked=unlocked, person=person),
         max_age=max(1, int(cfg["local"].get("session_hours") or 12)) * 3600,
         httponly=True, samesite="Strict", secure=https_request(), path="/",
     )
@@ -91,7 +107,8 @@ def hash_password(password, salt=None, iterations=PBKDF2_ITERATIONS):
 def verify_password(password, admin):
     if not (admin.get("hash") and admin.get("salt")):
         return False
-    got = hash_password(password, admin["salt"], admin.get("iterations") or PBKDF2_ITERATIONS)
+    got = hash_password(password, admin["salt"],
+                        admin.get("iterations") or PBKDF2_ITERATIONS_UNNAMED)
     return hmac.compare_digest(got["hash"], admin["hash"])
 
 
@@ -179,15 +196,45 @@ def session_secret(cfg):
     return secret
 
 
-def make_session(cfg, username, unlocked=False):
+def _session_key(cfg, named):
+    """What signs a session. A different key for the people on the user list
+    than for the node's own administrator, though both come from the one
+    secret: a release from before there were such people reads any session it
+    can verify as the administrator's, and after a downgrade must not be able
+    to verify one of theirs."""
+    secret = session_secret(cfg)
+    return (secret + "|person").encode() if named else secret.encode()
+
+
+def make_session(cfg, username, unlocked=False, person=None):
+    """A session for the node's own administrator, or -- given their record
+    -- for somebody on the user list. Theirs names them by id and carries a
+    tag of what they signed in with, so it can be held against the list on
+    every request."""
     exp = int(time.time()) + max(1, int(cfg["local"].get("session_hours") or 12)) * 3600
     payload = "%s|%d|%d" % (username, exp, 1 if unlocked else 0)
-    sig = hmac.new(session_secret(cfg).encode(), payload.encode(), hashlib.sha256).hexdigest()
+    if person is not None:
+        payload = "%s|%d|%d|%s|%s" % (person.get("username"), exp, 1 if unlocked else 0,
+                                      person.get("id"), access.credential_stamp(person))
+    sig = hmac.new(_session_key(cfg, person is not None), payload.encode(),
+                   hashlib.sha256).hexdigest()
     return base64.urlsafe_b64encode(("%s|%s" % (payload, sig)).encode()).decode()
 
 
 def read_session(cfg, token):
-    """Return the username carried by a valid, unexpired token, else None."""
+    """Who a valid, unexpired token belongs to, else None.
+
+    {"user", "unlocked", "kind", "uid", "admin"}: kind is "local" for the
+    node's own administrator and "user" for somebody on the list, uid is
+    their id there, and admin says whether everything is open to them.
+
+    A session of somebody on the list is only as good as the list says right
+    now. Removed, disabled, no longer let in here, renamed, a new password, a
+    second factor added or taken away: any of them and the session is over at
+    the next request, on
+    every node the change has reached -- which is what makes taking somebody
+    off the list mean something.
+    """
     try:
         raw = base64.urlsafe_b64decode(token.encode()).decode()
         body, sig = raw.rsplit("|", 1)
@@ -196,8 +243,10 @@ def read_session(cfg, token):
         unlocked = len(parts) > 2 and parts[2] == "1"
     except Exception:
         return None
-    payload = body
-    want = hmac.new(session_secret(cfg).encode(), payload.encode(), hashlib.sha256).hexdigest()
+    if len(parts) > 5 or len(parts) == 4:
+        return None
+    named = len(parts) == 5
+    want = hmac.new(_session_key(cfg, named), body.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(want, sig):
         return None
     try:
@@ -205,7 +254,15 @@ def read_session(cfg, token):
             return None
     except ValueError:
         return None
-    return {"user": username, "unlocked": unlocked}
+    if not named:
+        return {"user": username, "unlocked": unlocked, "kind": "local", "uid": "", "admin": True}
+    person = access.user_by_id(cfg, parts[3])
+    if not person or not access.signs_in_here(person) or person.get("username") != username:
+        return None
+    if not hmac.compare_digest(access.credential_stamp(person), parts[4]):
+        return None
+    return {"user": username, "unlocked": unlocked, "kind": "user", "uid": person["id"],
+            "admin": access.administers(person)}
 
 
 def current_session(cfg=None):
@@ -216,6 +273,49 @@ def current_session(cfg=None):
 
 def current_user(cfg=None):
     return current_session(cfg).get("user")
+
+
+def current_person(cfg):
+    """The signed-in person's record on the user list, or None: for the
+    node's own administrator, and for nobody."""
+    sess = current_session(cfg)
+    return access.user_by_id(cfg, sess.get("uid")) if sess.get("kind") == "user" else None
+
+
+def _actor():
+    """Who is behind the change being saved, for History to say."""
+    if not has_request_context():
+        return ""
+    if request.environ.get("ham.mcp"):
+        return "MCP: %s" % request.environ.get("ham.mcp")
+    who = (request.environ.get("ham.session") or {}).get("user")
+    if who:
+        return who
+    if request.path == "/api/sync/receive":
+        return "another node"
+    return "API key" if request.headers.get("X-API-Key") else ""
+
+
+set_author(_actor)
+
+
+def account_readonly(cfg):
+    """Why somebody on the user list cannot change their account on this node
+    right now, or "".
+
+    Their account is part of what the nodes share, and that is changed on the
+    node that holds the virtual IP (readonly_state) -- the rule for an
+    administrator, and no different for a password.
+    """
+    ro, _why = readonly_state(cfg)
+    return _ACCOUNT_ELSEWHERE["error"] if ro else ""
+
+
+# Said by several routes and shown on the account page; written as the answer
+# it is, so the translation check finds it and every dictionary carries it.
+_ACCOUNT_ELSEWHERE = {
+    "error": "This node is passive. Your account is the same on every node and is changed "
+             "on the one that holds the virtual IP -- sign in there to change it."}
 
 
 def session_unlocked(cfg=None):
@@ -231,12 +331,21 @@ def session_unlocked(cfg=None):
 # door and stay in the browser.
 PUBLIC_PATHS = {"/api/login", "/api/whoami", "/api/setup", "/api/logout"}
 
+# All that is open to somebody on the user list who is not an administrator:
+# their own password, email and appearance, and their own second factor.
+# Everything else answers 403, whatever is added later -- the list is of what
+# is allowed, so a new route is closed to them until someone decides otherwise.
+OWN_ACCOUNT_PATHS = {"/api/password", "/api/2fa/setup", "/api/2fa/enable", "/api/2fa/disable"}
+
 # Shared configuration is edited on the node that holds the virtual IP and
 # pushed out from there. Everything a passive node needs to fix ITSELF -- its
 # interface, priority, login, API key, peer list, updates -- stays editable,
 # otherwise a node that cannot take the VIP could never be repaired.
 LOCAL_WRITE_PREFIXES = (
     "/api/local", "/api/password", "/api/logout", "/api/peers",
+    "/api/2fa",            # whose second factor it is decides: the node's own login
+                           # is this node's, somebody on the list is held to
+                           # account_readonly by the handler
     "/api/update", "/api/version", "/api/apply", "/api/sync/receive", "/api/setup",
     "/api/admin",          # the administrator record, pushed from another node
     "/api/webui",          # this node's own UI address, not shared
@@ -365,7 +474,11 @@ def _auth():
     via_mcp = bool(request.environ.get("ham.mcp"))
     via_key = not via_mcp and key_matches(cfg["local"].get("api_key"),
                                           request.headers.get("X-API-Key"))
-    via_session = not (via_mcp or via_key) and bool(current_user(cfg))
+    sess = {} if (via_mcp or via_key) else current_session(cfg)
+    via_session = bool(sess.get("user"))
+    # Left where the handlers can read it without knowing what a session is,
+    # and always set here: nothing a client sends can put it there.
+    request.environ["ham.session"] = sess if via_session else {}
     if not (via_mcp or via_key or via_session):
         presented = request.headers.get("X-API-Key")
         # header_seen is always reported: a request that arrives with no key at
@@ -379,6 +492,11 @@ def _auth():
             body.update({"presented_fp": key_fingerprint(presented),
                          "expected_fp": key_fingerprint(cfg["local"].get("api_key"))})
         return jsonify(body), 401
+
+    if via_session and not sess.get("admin") and request.path not in OWN_ACCOUNT_PATHS:
+        return jsonify({"ok": False, "own_account_only": True, "error":
+                        "this account does not administer this cluster: it can change its "
+                        "own password, email and second factor, and nothing else"}), 403
 
     if via_session and request.method in WRITE_METHODS:
         why = _cross_site()
@@ -423,8 +541,34 @@ def api_whoami():
         # administrator's name, the hostname and the version are not for
         # anyone who can merely reach the port.
         return jsonify({"authenticated": False, "needs_setup": needs_setup(cfg)})
+    person = current_person(cfg)
+    if person is not None:
+        admin = access.administers(person)
+        out = {
+            "authenticated": True, "needs_setup": False,
+            "kind": "user", "admin": admin,
+            "username": user,
+            # What the sign-in form offers next time: their own name, not the
+            # node's administrator's.
+            "admin_username": user,
+            "email": person.get("email", ""),
+            "theme": person.get("theme", "system"),
+            "language": person.get("language", ""),
+            "totp_enabled": access.has_totp(person),
+            "service": access.is_service(person),
+            # An administrator in name whose password also opens services,
+            # and who has no second factor yet: the page says what to do.
+            "needs_2fa": access.needs_second_factor(person),
+            "account_readonly": account_readonly(cfg),
+            "peers": 0,
+        }
+        if admin:
+            # The node's name and version are for whoever runs it.
+            out.update(version=VERSION, hostname=socket.gethostname())
+        return jsonify(out)
     return jsonify({
         "authenticated": True,
+        "kind": "local", "admin": True,
         "username": user,
         "email": (cfg["local"].get("admin") or {}).get("email", ""),
         "theme": (cfg["local"].get("admin") or {}).get("theme", "system"),
@@ -456,8 +600,8 @@ def _throttle_keys(ip, username):
     return keys
 
 
-def _login_ok(cfg, username, resp_body):
-    return _set_session_cookie(jsonify(resp_body), cfg, username)
+def _login_ok(cfg, username, resp_body, person=None):
+    return _set_session_cookie(jsonify(resp_body), cfg, username, person=person)
 
 
 @app.post("/api/setup")
@@ -496,8 +640,23 @@ def api_login():
                                               % int(until - time.time())}), 429
 
     admin = cfg["local"].get("admin") or {}
+    password = body.get("password") if isinstance(body.get("password"), str) else ""
+    # The node's own administrator first, then the people on the list. One
+    # name can only be one of them (access refuses the other), and where a
+    # list made elsewhere carries this node's name anyway, each password
+    # still opens only its own account.
     ok = (hmac.compare_digest(username.encode(), admin.get("username", "").encode()) and
-          verify_password(body.get("password") or "", admin))
+          verify_password(password, admin))
+    person = None
+    if not ok:
+        found = access.find_user(cfg, username)
+        if found is None or not access.signs_in_here(found):
+            # Nobody by that name, or somebody who is on the list for the
+            # services and has not been let in here: the same answer, after
+            # the same work.
+            access.waste_a_check(password)
+        elif access.check_password(found, password):
+            person = found
 
     def failed(message, status=401):
         fails = 0
@@ -513,13 +672,13 @@ def api_login():
         time.sleep(0.5)  # blunt the rate of online guessing
         return jsonify({"ok": False, "error": message}), status
 
-    if not ok:
+    if not (ok or person):
         return failed("invalid username or password")
 
     # The second factor, for accounts that carry one. The password was right,
     # so asking for the code is not a failure -- and does not count as one.
-    if twofactor.enabled(admin):
-        code = (body.get("code") or "").strip()
+    if twofactor.enabled(person if person is not None else admin):
+        code = (body.get("code") or "").strip() if isinstance(body.get("code"), str) else ""
         if not code:
             return jsonify({"ok": False, "totp_required": True,
                             "error": "enter the six-digit code from your "
@@ -532,19 +691,56 @@ def api_login():
         # recovery-code uses could burn the same code twice.
         accepted = False
         recovery_left = None
+        elsewhere = False
         with _lock:
             cur = load_config()
-            cur_admin = cur["local"].setdefault("admin", {})
-            counter = twofactor.verify_totp(cur_admin.get("totp_secret"), code,
-                                            last_counter=int(cur_admin.get("totp_last") or 0))
-            if counter is not None:
-                cur_admin["totp_last"] = counter
-                save_config(cur)
-                accepted = True
-            elif twofactor.use_recovery(cur_admin, code):
-                save_config(cur)
-                accepted = True
-                recovery_left = len(cur_admin.get("totp_recovery") or [])
+            if person is None:
+                cur_admin = cur["local"].setdefault("admin", {})
+                counter = twofactor.verify_totp(cur_admin.get("totp_secret"), code,
+                                                last_counter=int(cur_admin.get("totp_last") or 0))
+                if counter is not None:
+                    cur_admin["totp_last"] = counter
+                    save_config(cur)
+                    accepted = True
+                elif twofactor.use_recovery(cur_admin, code):
+                    save_config(cur)
+                    accepted = True
+                    recovery_left = len(cur_admin.get("totp_recovery") or [])
+            else:
+                # The secret is the same on every node; which codes have been
+                # used is remembered here, by this node, for itself. A code
+                # is good for ninety seconds at most, so the worst another
+                # node can be talked into is accepting inside that window a
+                # code this one has already seen.
+                them = access.user_by_id(cur, person["id"])
+                if them is not None and twofactor.enabled(them):
+                    seen = cur["local"].setdefault("totp_last", {})
+                    counter = twofactor.verify_totp(them.get("totp_secret"), code,
+                                                    last_counter=int(seen.get(them["id"]) or 0))
+                    if counter is not None:
+                        known = {u.get("id") for u in access.section(cur)["users"]}
+                        for gone in [k for k in seen if k not in known]:
+                            seen.pop(gone, None)
+                        seen[them["id"]] = counter
+                        save_config(cur)
+                        accepted = True
+                    elif twofactor.holds_recovery(them, code):
+                        # Burning it is a change to what the nodes share, and
+                        # a passive node does not make those: a code crossed
+                        # off here alone would still work on the others.
+                        if readonly_state(cur)[0]:
+                            elsewhere = True
+                        else:
+                            twofactor.use_recovery(them, code)
+                            save_config(cur)
+                            accepted = True
+                            recovery_left = len(them.get("totp_recovery") or [])
+                    person = them
+        if elsewhere:
+            return jsonify({"ok": False, "totp_required": True, "error":
+                            "a recovery code is crossed off for every node at once, which a "
+                            "passive node cannot do -- use it on the node that holds the "
+                            "virtual IP, or enter the code from your authenticator app"}), 401
         if recovery_left is not None:
             log.warning("a recovery code was used to sign in as %s; %d remain%s",
                         username, recovery_left, "" if recovery_left != 1 else "s")
@@ -553,8 +749,11 @@ def api_login():
 
     for k in keys:
         _login_fails.pop(k, None)
-    log.info("signed in: %s from %s", username, ip)
-    return _login_ok(cfg, username, {"ok": True, "username": username})
+    log.info("signed in: %s from %s%s", username, ip,
+             "" if person is None else
+             " (administrator)" if access.administers(person) else " (own account only)")
+    out = {"ok": True, "username": username}
+    return _login_ok(cfg, username, out, person=person)
 
 
 @app.post("/api/unlock")
@@ -569,7 +768,8 @@ def api_unlock():
     if not user:
         return jsonify({"ok": False, "error": "sign in first"}), 401
     on = bool((request.get_json(silent=True) or {}).get("on"))
-    return _set_session_cookie(jsonify({"ok": True, "unlocked": on}), cfg, user, unlocked=on)
+    return _set_session_cookie(jsonify({"ok": True, "unlocked": on}), cfg, user, unlocked=on,
+                               person=current_person(cfg))
 
 
 @app.post("/api/logout")
@@ -616,7 +816,7 @@ def api_admin_receive():
         cfg["local"]["admin"] = {
             "username": str(rec["username"]).strip() or "admin",
             "salt": str(rec["salt"]), "hash": str(rec["hash"]),
-            "iterations": int(rec.get("iterations") or PBKDF2_ITERATIONS),
+            "iterations": int(rec.get("iterations") or PBKDF2_ITERATIONS_UNNAMED),
             "email": str(rec.get("email") or ""),
             "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
@@ -669,14 +869,123 @@ def _language_known(code):
             and (STATIC_DIR / "js" / "i18n" / (code + ".js")).is_file())
 
 
+def _own_account(cfg, sess, body):
+    """Somebody on the user list changing what is theirs: the password, the
+    email address, the appearance and the language.
+
+    Not the name, which is how the services and the log know them and is an
+    administrator's to change; and not on a passive node, because the account
+    is part of what the nodes share (account_readonly).
+    """
+    person = access.user_by_id(cfg, sess.get("uid"))
+    if person is None:
+        return jsonify({"ok": False, "error": "log in first"}), 401
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "the request body was not valid JSON"}), 400
+    name = body.get("username")
+    if isinstance(name, str) and name.strip() and name.strip() != person.get("username"):
+        return jsonify({"ok": False, "error":
+                        "your user name is changed by an administrator, under Access > Users"}), 400
+    new = body.get("new") or ""
+    if not isinstance(new, str):
+        return jsonify({"ok": False, "error": "the new password must be at least 8 characters"}), 400
+    if new:
+        if not access.check_password(person, body.get("current")):
+            time.sleep(0.5)
+            return jsonify({"ok": False, "error":
+                            "the current password is not correct"}), 401
+        if len(new) < access.MIN_PASSWORD:
+            return jsonify({"ok": False, "error":
+                            "the new password must be at least 8 characters"}), 400
+    theme = body.get("theme")
+    if theme is not None and theme not in ("system", "light", "dark"):
+        return jsonify({"ok": False, "error": "unknown appearance %r" % theme}), 400
+    language = body.get("language")
+    if language is not None and not _language_known(language):
+        return jsonify({"ok": False, "error": "unknown language %r" % language}), 400
+    email = body.get("email")
+    if email is not None:
+        email = str(email).strip()
+        if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            return jsonify({"ok": False, "error": "that does not look like an email address"}), 400
+    why = account_readonly(cfg)
+    if why:
+        return jsonify({"ok": False, "error": why, "read_only": True}), 409
+    with _lock:
+        cur = load_config()
+        person = access.user_by_id(cur, sess.get("uid"))
+        if person is None:
+            return jsonify({"ok": False, "error": "log in first"}), 401
+        # Was anything waiting for an Apply before this? It decides below
+        # whether the new password can be put in front of the services now.
+        clean = cur["_meta"].get("applied_hash") == config_hash(cur)
+        served = person.get("hash") or ""
+        if new:
+            access.set_password(person, new)
+        if email is not None:
+            person["email"] = email
+        if theme is not None:
+            person["theme"] = theme
+        if language is not None:
+            person["language"] = language
+        save_config(cur)
+        served = bool(new) and (person.get("hash") or "") != served
+    out = {"ok": True, "username": person.get("username"),
+           "email": person.get("email", ""), "theme": person.get("theme", "system"),
+           "language": person.get("language", "")}
+    if new:
+        log.info("%s changed their password", person.get("username"))
+    if served:
+        # The services ask HAProxy, and HAProxy reads the password from its
+        # configuration: until that is written again it still knows the old
+        # one. An administrator presses Apply for that; this person cannot.
+        # So it is done for them -- but only when nothing else was waiting,
+        # because an Apply serves everything that is, and somebody changing
+        # their password must not be what puts an administrator's half-made
+        # change into service.
+        if clean:
+            threading.Thread(target=_apply_password, args=(person.get("username"),),
+                             daemon=True).start()
+            out.update({"services": "applying",
+                        "note": "Saved. The services you sign in to take the new password "
+                                "within a few seconds."})
+        else:
+            out.update({"services": "waiting",
+                        "note": "Saved. Signing in here takes the new password from now "
+                                "on. The services you sign in to keep the old one until an "
+                                "administrator next applies the configuration, which has "
+                                "other changes waiting."})
+    if new:
+        return _set_session_cookie(jsonify(out), cur, person.get("username"),
+                                   unlocked=bool(sess.get("unlocked")), person=person)
+    return jsonify(out)
+
+
+def _apply_password(username):
+    from . import apply   # here, not at the top: apply imports this module
+    try:
+        res = apply.do_apply()
+        if res.get("ok"):
+            log.info("applied the configuration for %s's new password", username)
+        else:
+            log.warning("the configuration could not be applied for %s's new password: %s",
+                        username, res.get("error"))
+    except Exception:
+        log.exception("applying the configuration for %s's new password failed", username)
+
+
 @app.post("/api/password")
 def api_password():
-    """Change the administrator username and/or password (session required)."""
+    """Change the signed-in account: the node's own administrator's username
+    and password, or what is theirs for somebody on the user list."""
     cfg = load_config()
     user = current_user(cfg)
     if not user:
         return jsonify({"ok": False, "error": "log in first"}), 401
     body = request.get_json(force=True) or {}
+    sess = current_session(cfg)
+    if sess.get("kind") == "user":
+        return _own_account(cfg, sess, body)
     admin = cfg["local"].get("admin") or {}
     new = body.get("new") or ""
     wants_name = (body.get("username") or admin.get("username") or "admin").strip() \

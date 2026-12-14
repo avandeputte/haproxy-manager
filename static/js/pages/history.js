@@ -52,13 +52,16 @@ export async function renderHistory(){
     bd.innerHTML+='<div class=empty>'+t("Nothing recorded yet. A snapshot is kept each time the shared configuration changes.")+'</div>';
   }else{
     const tbl=document.createElement("table");
-    tbl.innerHTML="<thead><tr><th>"+t("When")+"</th><th>"+t("Revision")+"</th><th>"+t("What changed")+"</th><th></th></tr></thead>";
+    tbl.innerHTML="<thead><tr><th>"+t("When")+"</th><th>"+t("Revision")+"</th><th>"+t("By")+"</th><th>"+t("What changed")+"</th><th></th></tr></thead>";
     const tb=document.createElement("tbody");
     snaps.forEach(s=>{
       const tr=document.createElement("tr");
       tr.innerHTML="<td class=mono>"+esc(localTime(s.at))+
           (s.current?' <span class="pill up">'+t("current")+'</span>':"")+"</td>"+
         "<td class=mono>"+esc(s.rev)+"</td>"+
+        /* who was signed in when it was saved; nobody, for what the node did
+           by itself and for everything recorded before this was kept */
+        "<td>"+(s.by?esc(s.by):'<span class=sub>\u2014</span>')+"</td>"+
         "<td>"+(s.summary?esc(s.summary):'<span class=sub>'+
           (s.current&&snaps.length===1?t("the first recorded state"):t("the oldest recorded state"))+"</span>")+"</td>";
       const act=document.createElement("td");act.style.textAlign="right";act.style.whiteSpace="nowrap";
@@ -79,7 +82,10 @@ export async function renderHistory(){
           if(!confirm(t("Put the configuration of {when} (revision {rev}) back?\n\n"+
                         "It becomes a NEW change: the services, certificates, users and cluster "+
                         "settings return to that state, node-local settings stay as they are, "+
-                        "and nothing is applied or synced until you press Apply.",
+                        "and nothing is applied or synced until you press Apply.\n\n"+
+                        "How people sign in does not go back: passwords, second factors and who "+
+                        "is an administrator stay as they are now, and somebody removed since "+
+                        "returns without a password.",
                         {when:localTime(s.at),rev:s.rev})))return;
           try{
             const res=await api("history/"+encodeURIComponent(s.id)+"/restore","POST",{});

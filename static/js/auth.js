@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Alex Van de Putte
-import { setUnauthorisedHandler } from "./core.js";
+import { setOwnAccountHandler, setUnauthorisedHandler } from "./core.js";
 import { $, api, btn, closeDlg, esc, fieldEl, fieldRow, openDlg } from "./core.js";
 import { LANGUAGES, chosenLanguage, currentLanguage, detectLanguage, rememberLanguage, resolveLanguage, t, tn } from "./i18n.js";
-import { boot } from "./shell.js";
+import { boot, ownAccountOnly } from "./shell.js";
 import { maybeSetupWizard } from "./pages/setup.js";
 import { state } from "./state.js";
 import { applyTheme, currentTheme } from "./theme.js";
@@ -87,7 +87,7 @@ async function openTwoFactor(){
             "they are shown only now.")+"</p>"+
           '<pre style="user-select:all">'+r.recovery.map(esc).join("\n")+"</pre>";
         openDlg(t("Recovery codes"),done,[btn(t("I have saved them"),"pri",async()=>{
-          closeDlg();await refreshWho();})]);
+          closeDlg();await accountChanged();})]);
       }catch(e){err.textContent=e.message;}
     })]);
   setTimeout(()=>{const el=fieldEl("totp_code");if(el)el.focus();},50);
@@ -104,19 +104,83 @@ async function disableTwoFactor(){
     btn(t("Turn off"),"warn",async()=>{
       try{
         await api("2fa/disable","POST",{password:fieldEl("pw_off").value});
-        closeDlg();await refreshWho();openAccount();
+        closeDlg();await accountChanged();openAccount();
       }catch(e){err.textContent=e.message;}
     })]);
+}
+
+/* Somebody on the user list, as opposed to the node's own administrator:
+   their account is the same on every node and their name is not theirs to
+   change. */
+function namedUser(){return state.who.kind==="user";}
+
+/* What somebody signs in with has just changed. For a person on the user
+   list that can change what they are here -- an administrator whose password
+   also opens services becomes one when the second factor goes on, and stops
+   being one when it comes off -- so the page is drawn again for who they are
+   now. */
+async function accountChanged(){
+  await refreshWho();
+  if(namedUser())boot();
+}
+
+/* The one page of somebody who does not administer the cluster. It says so,
+   says what they can do here, and leads to the same dialog the gear opens. */
+export async function renderOwnAccount(){
+  const c=$("#content");c.innerHTML="";
+  const w=state.who;
+  const card=document.createElement("div");card.className="card";
+  card.innerHTML="<div class=hd><h2>"+t("Your account")+"</h2></div>";
+  const bd=document.createElement("div");bd.className="bd";
+  const note=text=>{
+    const n=document.createElement("div");n.className="ownnote";n.innerHTML=text;return n;
+  };
+  if(w.needs_2fa){
+    const n=note("<b>"+t("Turn on two-factor authentication to administer the cluster")+"</b>"+
+      t("You are an administrator, and your password is also the one you type into the "+
+        "services you sign in to. A password that travels that far does not open the rest of "+
+        "this UI by itself: turn on two-factor authentication and it does."));
+    bd.appendChild(n);
+  }
+  if(w.account_readonly)bd.appendChild(note(esc(t(w.account_readonly))));
+  const p=document.createElement("p");p.className="hint";p.style.marginBottom="14px";
+  p.innerHTML=t("Signed in as <b>{name}</b>. Here you can change your own password, email address "+
+                "and second factor.",{name:esc(w.username)})+" "+
+    (w.service?t("The password is the same one the services ask you for: change it here and "+
+                 "they take the new one."):"");
+  bd.appendChild(p);
+  const tbl=document.createElement("table");
+  tbl.innerHTML="<tbody>"+
+    "<tr><td>"+t("Email")+"</td><td>"+(w.email?esc(w.email):"\u2014")+"</td></tr>"+
+    "<tr><td>"+t("Two-factor")+'</td><td><span class="pill '+(w.totp_enabled?"up":"off")+'">'+
+      (w.totp_enabled?t("on"):t("off"))+"</span></td></tr>"+
+    "</tbody>";
+  bd.appendChild(tbl);
+  const row=document.createElement("div");row.style.marginTop="16px";
+  if(w.needs_2fa){
+    row.appendChild(btn(t("Set up two-factor authentication"),"pri",()=>openTwoFactor()));
+    row.appendChild(document.createTextNode(" "));
+  }
+  row.appendChild(btn(t("Change password, email or second factor..."),w.needs_2fa?"":"pri",()=>openAccount()));
+  bd.appendChild(row);
+  card.appendChild(bd);c.appendChild(card);
 }
 
 /* The account dialog: the username, an email and the password, opened by the
    gear beside the name. It is reachable from every page because changing a
    password is something you do from wherever you happen to be. */
 export function openAccount(){
+  const named=namedUser();
   const body=document.createElement("div");body.className="frm";
+  /* Two whole fields rather than one with a hint chosen inline: the
+     translation check reads hints as properties, and a choice between two
+     strings is not one. */
+  const emailField=named
+    ?{k:"email",l:"Email",t:"text",h:"Optional. Where an administrator can reach you."}
+    :{k:"email",l:"Email",t:"text",h:"Optional. Offered as the default for ACME accounts and notifications."};
   const fields=[
     {k:"username",l:"Username",t:"text"},
-    {k:"email",l:"Email",t:"text",h:"Optional. Offered as the default for ACME accounts and notifications."},
+    emailField,
     {k:"theme",l:"Appearance",t:"select",d:"system",
      o:[{value:"system",label:"system"},{value:"light",label:"light"},{value:"dark",label:"dark"}],
      h:"system follows what this machine is set to. Kept with your account, so it "+
@@ -136,7 +200,10 @@ export function openAccount(){
      is offered, because one node with a different password is usually an
      accident you find out about during a failover. Only shown when there is
      somewhere to send it. */
-  const peers=state.who.peers||0;
+  const peers=named?0:(state.who.peers||0);
+  /* Somebody on the user list is known by their name at the services and in
+     the log; an administrator changes it, under Access > Users. */
+  if(named)fields.shift();
   if(peers)fields.push({k:"propagate",l:"Apply to the other nodes",t:"bool",d:true,
     h:tn(peers,"Sends the new login, with the appearance and language, to the {n} other node. Only the stored hash travels, never the password.",
                "Sends the new login, with the appearance and language, to the {n} other nodes. Only the stored hash travels, never the password.")});
@@ -158,9 +225,13 @@ export function openAccount(){
     (on?disableTwoFactor:openTwoFactor)();}));
   const tfHint=document.createElement("div");tfHint.className="hint";
   tfHint.textContent=on
-    ?t("Signing in asks for a code from your authenticator app. Lost phone: a recovery code, "+
-       "or app.py disable-2fa on the node's shell.")
-    :t("Ask for a six-digit code from an authenticator app at every sign-in.");
+    ?(named?t("Signing in here asks for a code from your authenticator app. Lost phone: a recovery "+
+              "code, or an administrator can remove the second factor.")
+           :t("Signing in asks for a code from your authenticator app. Lost phone: a recovery code, "+
+              "or app.py disable-2fa on the node's shell."))
+    :(named?t("Ask for a six-digit code from an authenticator app at every sign-in here. "+
+              "The services go on asking for the password alone.")
+           :t("Ask for a six-digit code from an authenticator app at every sign-in."));
   tfCell.appendChild(tfHint);
   body.appendChild(tfLab);body.appendChild(tfCell);
   body.appendChild(out);
@@ -181,10 +252,13 @@ export function openAccount(){
       if(nw&&!val("current")){err.textContent=t("Enter the current password to change it.");return;}
       const box=fieldEl("propagate");
       try{
-        const r=await api("password","POST",{username:val("username").trim(),email:val("email").trim(),
-                                     current:val("current"),new:nw,
-                                     theme:val("theme"),language:val("language"),
-                                     propagate:!!(box&&box.checked)});
+        const r=await api("password","POST",named
+          ?{email:val("email").trim(),current:val("current"),new:nw,
+            theme:val("theme"),language:val("language")}
+          :{username:val("username").trim(),email:val("email").trim(),
+            current:val("current"),new:nw,
+            theme:val("theme"),language:val("language"),
+            propagate:!!(box&&box.checked)});
         const failed=(r.nodes||[]).filter(n=>!n.ok);
         if(failed.length){
           /* Saved here either way: the local change is done and reporting it as
@@ -195,6 +269,10 @@ export function openAccount(){
           return;
         }
         closeDlg();await refreshWho();
+        /* whether the services already take the new password, or wait for
+           an administrator's next Apply */
+        if(r.note)alert(r.note);
+        if(ownAccountOnly())boot();
       }catch(e){err.textContent=e.message;}
     })]);
   wireTheme();
@@ -249,7 +327,7 @@ $("#loginbox").addEventListener("submit",async e=>{
   try{
     await api(setup?"setup":"login","POST",{username:u,password:p,code:$("#lcode").value.trim()});
     hideLogin();await refreshWho();boot();
-    maybeSetupWizard();
+    if(!ownAccountOnly())maybeSetupWizard();
   }catch(ex){
     /* The password was right and the account carries a second factor: not a
        failure, a second question. */
@@ -263,3 +341,13 @@ $("#loginbox").addEventListener("submit",async e=>{
 });
 
 setUnauthorisedHandler(showLogin);   /* core.js calls this on any 401 */
+/* And this when an administrator turns out not to be one any more -- the
+   standing was taken away, or the second factor came off -- so the page they
+   are looking at gives way to their own account instead of filling with
+   refusals. Only on the way down: once whoami says so, nothing here asks for
+   anything but the account. */
+setOwnAccountHandler(async()=>{
+  if(ownAccountOnly())return;
+  await refreshWho();
+  if(ownAccountOnly())boot();
+});

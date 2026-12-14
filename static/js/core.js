@@ -8,6 +8,11 @@ import { state } from "./state.js";
    each other, and core is the module everything else builds on. */
 let onUnauthorised = () => {};
 export function setUnauthorisedHandler(fn){ onUnauthorised = fn; }
+/* And when it says this account no longer administers anything: somebody who
+   was an administrator when the page was drawn and is not one now. auth.js
+   registers the way to the account page. */
+let onOwnAccountOnly = () => {};
+export function setOwnAccountHandler(fn){ onOwnAccountOnly = fn; }
 
 /* ---- plumbing ---- */
 export const $=s=>document.querySelector(s);
@@ -37,6 +42,7 @@ export async function api(path,method="GET",body){
   if(data&&typeof data==="object"&&!Array.isArray(data))
     ["error","note","message"].forEach(k=>{if(typeof data[k]==="string"&&data[k])data[k]=t(data[k]);});
   if(r.status===401&&!data.totp_required){onUnauthorised();throw new Error(data.error||t("Your session has expired -- sign in again."));}
+  if(r.status===403&&data.own_account_only)onOwnAccountOnly();
   if(!r.ok){
     const e=new Error(data.error||("HTTP "+r.status));
     e.totp_required=!!data.totp_required;    /* the login dialog asks for the code */
