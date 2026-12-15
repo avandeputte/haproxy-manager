@@ -44,7 +44,7 @@ TARBALL="${HAM_TARBALL:-}"
 SKIP_ACME="${HAM_SKIP_ACME:-0}"
 # The same release the container image pins (ARG ACME_VERSION in Dockerfile);
 # tools/check-docs.py holds the two together.
-ACME_VERSION="${HAM_ACME_VERSION:-3.1.7}"
+ACME_VERSION="${HAM_ACME_VERSION:-3.1.8}"
 UNIT=/etc/systemd/system/haproxy-manager.service
 
 SRC=""        # populated by fetch_source

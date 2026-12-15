@@ -196,6 +196,11 @@ def collection(sec, col):
             items = [dict(i, managed_by=owned[i["id"]]) if i.get("id") in owned else i
                      for i in items]
         items = [dict(i, node_local=True) if i.get("id") in mine else i for i in items]
+        if sec == "acme" and col == "certificates":
+            # One stored without a key type is ec-256. Said here, or its form would
+            # show what a new certificate gets and save that over it.
+            items = [i if i.get("key_type") or acme.is_custom(i) else dict(i, key_type="ec-256")
+                     for i in items]
         return jsonify(items)
     if request.method == "POST":
         item = request.get_json(force=True) or {}
@@ -207,6 +212,10 @@ def collection(sec, col):
                 _check_item(sec, col, cfg, item)
             except ValueError as e:
                 return jsonify({"error": str(e)}), 400
+            if sec == "acme" and col == "certificates" and not item.get("key_type") \
+                    and not acme.is_custom(item):
+                # Only a new one: a stored certificate without a key type is ec-256.
+                item["key_type"] = acme.NEW_KEY_TYPE
             item["id"] = str(uuid.uuid4())
             cfg[sec][col].append(item)
             save_config(cfg)
