@@ -10,6 +10,7 @@ from flask import jsonify
 from flask import request
 from pathlib import Path
 import os
+import subprocess
 import tempfile
 import threading
 import time
@@ -315,6 +316,12 @@ EAB_REQUIRED = {"google": "Google", "google_test": "Google", "sslcom": "SSL.com"
 # from the e-mail address; a custom server may ask for it.)
 NO_EAB = {"letsencrypt", "letsencrypt_test", "adcs"}
 KEYLEN = {"ec-256": "ec-256", "ec-384": "ec-384", "rsa-2048": "2048", "rsa-4096": "4096"}
+# What a new certificate gets when nobody chose a key type. Let's Encrypt asked
+# ACME clients on 3 December 2026 to default to 384-bit ECDSA keys, and acme.sh
+# followed in 3.1.8. A certificate stored without a key type is older than
+# that and is what it was issued as, ec-256, which is why the code that reads
+# one still falls back to ec-256.
+NEW_KEY_TYPE = "ec-384"
 
 
 # acme.sh reads account.conf at the start of every run, so it is rewritten
@@ -681,6 +688,222 @@ def _acme_issue(cfg, cert, force=False):
     return res
 
 
+# --------------------------------------------------------------------------
+# what acme.sh has to be told with --force
+#
+# acme.sh --issue decides by itself whether to ask the CA: it does when it
+# has no certificate for the names, when the renewal time has come, and when
+# the names are others than last time; otherwise it answers "not due". Four
+# things do not fit that. The first ended in no certificate at all, the others
+# in a certificate that was not what the configuration said while the Issue
+# button reported success:
+#
+# - acme.sh 3.1.8 takes some key lengths only with --force ("--keylength
+#   ec-256 is no longer recommended, please use ec-384 instead"), and says so
+#   before it looks at the certificate. ec-256 is what every certificate made
+#   here before then was stored as, so each of them failed its renewal round.
+# - A key type changed after issue. acme.sh keeps the key it has, answers "not
+#   due" until the certificate is, and then refuses to make another key
+#   ("Domain key exists, do you want to overwrite it?") until forced.
+# - An issue that fails after acme.sh has written down what it was asked. It
+#   records the names, and makes a new key, before it asks the CA; when the CA
+#   then says no, the next run finds the names "not changed" and answers "not
+#   due" -- for a certificate that has neither the new names nor the new key.
+# - A key in acme.sh's folder that is not the certificate's, which is what
+#   such a failure leaves after a change of key type. The next "not due" used
+#   to deploy the two together, and HAProxy refuses that file.
+#
+# --force is the answer to each, and cannot simply go on every run: it also
+# switches off the "not due" test, and a renewal round would then fetch a new
+# certificate for every one of them every day. So that test is made here, the
+# way acme.sh makes it (acme_would_issue), and what acme.sh holds is compared
+# with what is asked for (_out_of_step). A run gets --force when the CA would
+# have been asked anyway and the key length needs it, or when what acme.sh
+# holds is not what was asked for. A certificate that is in step and not due
+# is put to acme.sh only where acme.sh takes its key length unforced.
+#
+# A forced run that succeeds leaves acme.sh in step, so the reason for it is
+# gone. Should the same reason be given again regardless, the run is not
+# forced a second time (_forced): better a certificate that waits for its
+# renewal than a new one from the CA at every round.
+#
+# Which key lengths need --force is read from the acme.sh this node runs
+# rather than from its version number: from the function that names them and,
+# should that ever move, from the refusal itself the first time it is met.
+ISSUE_FAILED = "issuance failed -- see log"
+_REFUSED_LENGTH = re.compile(r"--keylength (\S+) is no longer recommended")
+_force_lengths = {"script": None, "lengths": set()}
+# Certificate id -> ((names, key length), when) of the last run this module
+# forced because acme.sh was out of step, and which succeeded.
+_forced = {}
+FORCED_AGAIN_AFTER = 30 * 86400
+
+
+def lengths_needing_force():
+    """The --keylength values this node's acme.sh takes only with --force."""
+    try:
+        st = os.stat(ACME_SH)
+        script = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        script = None
+    if _force_lengths["script"] != script:
+        found = set()
+        try:
+            text = Path(ACME_SH).read_text(errors="replace")
+        except OSError:
+            text = ""
+        # _keylength_replacement() { case "$1" in
+        #   ec-256 | prime256v1 | secp256r1 | P-256) echo "ec-384" ;;
+        m = re.search(r"^_keylength_replacement\(\) \{\n(.*?)^\}", text, re.S | re.M)
+        for alternatives in re.findall(r"^\s*([^\n()]+)\)\s*echo\b", m.group(1) if m else "", re.M):
+            found.update(a.strip() for a in alternatives.split("|"))
+        _force_lengths.update(script=script, lengths=found)
+    return _force_lengths["lengths"]
+
+
+def _acme_folder(cert, doms):
+    """Where acme.sh keeps a certificate: <name>_ecc for an EC key, <name>
+    for an RSA one. Only the folder of the key type the certificate has now:
+    one issued as EC and switched to RSA leaves the _ecc folder behind, with
+    a plan that is forever in the past."""
+    return Path(ACME_HOME) / (doms[0] + ("_ecc" if cert.get("key_type", "ec-256").startswith("ec") else ""))
+
+
+def _domain_conf(cert, doms):
+    """acme.sh's own record of a certificate, as text; "" when it has none."""
+    try:
+        return (_acme_folder(cert, doms) / (doms[0] + ".conf")).read_text()
+    except OSError:
+        return ""
+
+
+def _conf_value(text, key):
+    m = re.search(r"^%s='?(.*?)'?\s*$" % re.escape(key), text, re.M)
+    return m.group(1) if m else ""
+
+
+def acme_would_issue(cert, doms, now=None):
+    """Why acme.sh --issue would ask the CA for this certificate now, or ""
+    when it would answer that the certificate is not due.
+
+    This is the test at the top of acme.sh's issue(), which --force switches
+    off. It asks the CA when it has no record of the certificate ("new"),
+    when the renewal time in that record has come ("due"), and when the names
+    asked for are not the names in it ("names").
+    """
+    text = _domain_conf(cert, doms)
+    m = re.search(r"^Le_NextRenewTime='?(\d+)'?\s*$", text, re.M)
+    if not m:
+        return "new"
+    if int(m.group(1)) <= (now or time.time()):
+        return "due"
+    # acme.sh compares the two lists sorted, with its "no" for no other names.
+    saved = (_conf_value(text, "Le_Domain") + "," + _conf_value(text, "Le_Alt")).split(",")
+    asked = [doms[0]] + (doms[1:] or ["no"])
+    return "" if sorted(saved) == sorted(asked) else "names"
+
+
+def _public_key(*args):
+    """A public key as openssl prints it; None when there is none to read."""
+    try:
+        p = subprocess.run(["openssl"] + list(args), capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return p.stdout.strip() if p.returncode == 0 and "PUBLIC KEY" in p.stdout else None
+
+
+def key_belongs(cert_file, key_file):
+    """Whether a private key is the one a certificate was issued for. None
+    when either cannot be read, and nothing is concluded from that."""
+    of_cert = _public_key("x509", "-in", str(cert_file), "-noout", "-pubkey")
+    of_key = _public_key("pkey", "-in", str(key_file), "-pubout")
+    return None if of_cert is None or of_key is None else of_cert == of_key
+
+
+def _out_of_step(cert, doms, length):
+    """Why what acme.sh holds for a certificate is not what is asked for, or "".
+
+    "type": its key is of another length than the one asked for. "key": its
+    key is not the certificate's. "retry": the last issue failed in acme.sh,
+    which may have recorded names, or made a key, that the certificate it
+    still holds does not have.
+    """
+    folder, text = _acme_folder(cert, doms), _domain_conf(cert, doms)
+    key = folder / (doms[0] + ".key")
+    try:
+        has_key = key.stat().st_size > 0
+    except OSError:
+        has_key = False
+    # acme.sh reads a record without a length as 2048.
+    if text and has_key and (_conf_value(text, "Le_Keylength") or "2048") != length:
+        return "type"
+    if has_key and key_belongs(folder / (doms[0] + ".cer"), key) is False:
+        return "key"
+    last = (load_config()["_meta"].get("issue_log") or {}).get(cert.get("id")) or {}
+    # Not a refusal of the key length: that run changed nothing.
+    if last and not last.get("ok") and last.get("error") == ISSUE_FAILED \
+            and not _REFUSED_LENGTH.search(last.get("log") or ""):
+        return "retry"
+    return ""
+
+
+_BECAUSE = {"new": "acme.sh has no certificate for these names yet",
+            "due": "this certificate is due for renewal",
+            "names": "the names on this certificate have changed",
+            "type": "its key type was changed, and acme.sh makes the new key only when forced",
+            "key": "the key acme.sh holds is not this certificate's, as after an issue that failed "
+                   "once a new key had been made",
+            "retry": "the last issue of it failed, and acme.sh would otherwise answer that it is not due"}
+
+
+def _run_issue(cert, doms, args, env, length, force):
+    """Run acme.sh --issue, with --force where acme.sh has to be told (see
+    above). Returns acme.sh's exit code (2 is "not due") and what to show."""
+    if force:
+        return acme_run(args + ["--force"], env)
+    refuses = length in lengths_needing_force()
+    why = acme_would_issue(cert, doms)
+    odd = _out_of_step(cert, doms, length)
+    key = cert.get("id") or cert.get("name") or ""
+    target = (sorted(doms), length)
+    held = ""
+    done = _forced.get(key)
+    if done and done[0] == target and time.time() - done[1] < FORCED_AGAIN_AFTER \
+            and (odd or (why == "names" and refuses)):
+        held = ("Not forced: a forced run for these names and this key type succeeded on %s, and "
+                "acme.sh is out of step with them again. Issue it with Force to try anyway.\n"
+                % datetime.fromtimestamp(done[1], timezone.utc).strftime("%Y-%m-%d"))
+        odd = ""
+        if why == "names" and refuses:
+            return 1, held.strip()      # unforced, acme.sh would only refuse the key length
+    if odd == "type" or (odd and not why):
+        reason, forced = odd, True
+    elif why:
+        reason, forced = why, refuses
+    elif refuses:
+        when = _conf_value(_domain_conf(cert, doms), "Le_NextRenewTimeStr")
+        return 2, held + ("Not due%s. acme.sh was not run: it takes a %s key only with --force, and "
+                          "with --force it fetches a new certificate whether one is due or not."
+                          % ("; the next renewal is planned for " + when if when else "", length))
+    else:
+        reason, forced = "", False
+
+    rc, out = acme_run(args + ["--force"] if forced else args, env)
+    if not forced and not refuses and rc not in (0, 2):
+        refused = _REFUSED_LENGTH.search(out)
+        if refused and refused.group(1) == length:
+            lengths_needing_force().add(length)
+            return _run_issue(cert, doms, args, env, length, force)
+    if not forced:
+        return rc, held + out
+    if rc == 0 and reason not in ("new", "due"):
+        _forced[key] = (target, time.time())
+    if reason in ("type", "key", "retry"):
+        return rc, "Run with --force, because %s.\n%s" % (_BECAUSE[reason], out)
+    return rc, ("acme.sh takes a %s key only with --force. Added, because %s.\n%s"
+                % (length, _BECAUSE[reason], out))
+
+
 def _acme_run_issue(cfg, cert, acc, ch, doms, force, trace):
     """Register the account if need be, run acme.sh --issue, deploy the result."""
     rc, out = ensure_account(acc)
@@ -691,7 +914,8 @@ def _acme_run_issue(cfg, cert, acc, ch, doms, force, trace):
     args = ["--issue"] + server_args(acc)
     for d in doms:
         args += ["-d", d]
-    args += ["--keylength", KEYLEN.get(cert.get("key_type", "ec-256"), "ec-256")]
+    length = KEYLEN.get(cert.get("key_type", "ec-256"), "ec-256")
+    args += ["--keylength", length]
     env = {}
     if ch.get("method") == "dns01":
         args += ["--dns", ch.get("dns_provider", "")]
@@ -706,10 +930,8 @@ def _acme_run_issue(cfg, cert, acc, ch, doms, force, trace):
                     "log": "\n".join(trace)}
     else:
         args += ["--standalone", "--httpport", str(cfg["acme"]["settings"].get("challenge_port", 9080))]
-    if force:
-        args += ["--force"]
 
-    rc, out = acme_run(args, env)
+    rc, out = _run_issue(cert, doms, args, env, length, force)
     trace.append(out)
     if rc not in (0, 2):  # 2 = cert not yet due for renewal, treat as success
         # The account is registered again before the next try: a failure may
@@ -737,6 +959,14 @@ def deploy_cert(cfg, cert):
         rc, out = acme_run(args)
         if rc != 0 or not fc.exists() or not key.exists():
             return {"ok": False, "error": "acme.sh --install-cert failed", "log": out}
+        if key_belongs(fc, key) is False:
+            # What a failed issue leaves after a change of key type, and what HAProxy
+            # refuses to load. The error is the one a failed issue has, so that the
+            # next run fetches a certificate for the key (_out_of_step).
+            return {"ok": False, "error": "issuance failed -- see log",
+                    "log": (out + "\nThe key acme.sh hands over is not this certificate's. Nothing "
+                            "was deployed: HAProxy keeps the certificate it has, and the next "
+                            "run fetches a new one.").strip()}
         CERT_DIR.mkdir(parents=True, exist_ok=True)
         p = cert_path(cert)
         pem = fc.read_text() + key.read_text()
@@ -841,16 +1071,7 @@ def renewal_due(cfg, cert, now=None):
     doms = parse_domains(cert)
     if not doms:
         return False
-    # acme.sh keeps an EC certificate in <name>_ecc and an RSA one in <name>.
-    # Only the folder of the key type this certificate has now: one issued as
-    # EC and switched to RSA leaves the _ecc folder behind, with a plan that
-    # is forever in the past.
-    folder = doms[0] + ("_ecc" if cert.get("key_type", "ec-256").startswith("ec") else "")
-    try:
-        text = (Path(ACME_HOME) / folder / (doms[0] + ".conf")).read_text()
-    except OSError:
-        return False
-    m = re.search(r"^Le_NextRenewTime='?(\d+)'?\s*$", text, re.M)
+    m = re.search(r"^Le_NextRenewTime='?(\d+)'?\s*$", _domain_conf(cert, doms), re.M)
     if not m or int(m.group(1)) > now:
         return False
     last = (cfg.get("_meta", {}).get("issue_log") or {}).get(cert.get("id")) or {}

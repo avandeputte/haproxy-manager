@@ -64,6 +64,16 @@ jobs:
           fi
           echo; echo "every suite passed"
 
+      # The suites stand in for acme.sh, so a release of it that takes other
+      # arguments than the last passes every one of them: 3.1.8 refused the
+      # key type every certificate here had. This runs the real acme.sh
+      # against Pebble, Let's Encrypt's test CA, on a network with no way
+      # out: a certificate of every key type is issued, left alone when it
+      # is not due and renewed when it is, its key type and names are
+      # changed, and issues are made to fail half-way. About four minutes.
+      - name: Issue and renew certificates from a test CA
+        run: IMAGE=ham-test:ci bash tools/e2e-acme-ca.sh
+
   ui:
     name: Front-end suite, under a DOM
     runs-on: ubuntu-latest

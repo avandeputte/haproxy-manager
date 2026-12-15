@@ -347,7 +347,7 @@ export const E={
    {k:"domains",l:"Domain names",t:"textarea",h:"One per line; the first is the certificate's primary name"},
    {k:"account",l:"Account",t:"ref",ref:"acme/accounts"},
    {k:"challenge",l:"Challenge Type",t:"ref",ref:"acme/challenges"},
-   {k:"key_type",l:"Key type",t:"select",o:["ec-256","ec-384","rsa-2048","rsa-4096"],d:"ec-256"},
+   {k:"key_type",l:"Key type",t:"select",o:["ec-384","ec-256","rsa-2048","rsa-4096"],d:"ec-384"},
    {k:"auto_renew",l:"Auto-renew",t:"bool",d:true},
    ]},
 
