@@ -11,8 +11,10 @@ from flask import jsonify
 import json
 
 from .base import _lock, app, log
-from .config import (DEFAULT_CONFIG, SHARED_SECTIONS, _history_files, _merge_defaults, load_config,
-    save_config, shared_fingerprint, shared_objects, shared_view)
+from .config import (DEFAULT_CONFIG, SHARED_SECTIONS, _history_files, _merge_defaults,
+    history_fingerprint, history_view, load_config, save_config, shared_objects, shared_view,
+    view_fingerprint)
+from . import access
 
 # The sections a snapshot holds, and the order they are shown in.
 SECTIONS = SHARED_SECTIONS
@@ -53,7 +55,12 @@ def diff_views(then, now):
     The same three answers the cluster page gives about two nodes: an object
     only here, an object only there, and an object in both whose contents
     differ. Settings blocks are compared as a whole -- they have no ids.
+
+    People are compared without what is their own -- password, second factor,
+    email -- on both sides: the snapshots kept since 2.7 do not hold it, and
+    an older one that does must not make everybody look changed.
     """
+    then, now = history_view(then), history_view(now)
     a, b = _object_index(then), _object_index(now)
     out = []
     for coll in sorted(set(a) | set(b)):
@@ -135,7 +142,7 @@ def api_history():
     # no writer held out. Holding _lock here parsed up to 50 files and
     # computed 49 fingerprinting diffs while every save_config -- Apply, an
     # inbound sync, a maintenance command -- waited behind a read.
-    current_fp = shared_fingerprint(load_config())
+    current_fp = history_fingerprint(load_config())
     files = [(p, _stamp(p)) for p in _history_files()]
     files = [(p, k) for p, k in files if k]
     views = {}          # parsed this visit, only for what was not known
@@ -152,7 +159,11 @@ def api_history():
         if facts is False:
             d = view_of(p, key)
             facts = _facts[key] = None if d is None else {
-                "at": d.get("at"), "rev": d.get("rev"), "fp": d.get("fp"),
+                "at": d.get("at"), "rev": d.get("rev"),
+                # As History sees it: a snapshot from before 2.7 carries the
+                # other kind, which a password change would make stale.
+                "fp": d.get("hfp") or view_fingerprint(d.get("view") or {}),
+                "by": d.get("by") or "",
                 "counts": _counts(d.get("view") or {})}
         if facts is None:
             continue
@@ -199,6 +210,11 @@ def api_history_restore(name):
     the rest of the cluster it is what it is: the newest configuration, which
     happens to have older contents. Nothing is applied -- the point of coming
     here is to look before leaping, so the caller reviews and presses Apply.
+
+    One thing does not come back: how anybody signs in. Passwords, second
+    factors, who is an administrator and who is disabled stay as they are
+    now, and somebody removed since returns as a name without a password
+    (access.keep_accounts).
     """
     snap = _read(name)
     if not snap:
@@ -206,13 +222,16 @@ def api_history_restore(name):
     view = snap.get("view") or {}
     with _lock:
         cfg = load_config()
-        if shared_fingerprint(cfg) == snap.get("fp"):
+        if history_fingerprint(cfg) == (snap.get("hfp") or view_fingerprint(view)):
             return jsonify({"ok": True, "note": "This is already the current configuration.",
                             "changed": False})
+        people = list(access.section(cfg)["users"])
         for section in SECTIONS:
             part = view.get(section)
             if isinstance(part, dict):
                 cfg[section] = _merge_defaults(part, DEFAULT_CONFIG[section])
+        if isinstance(view.get("access"), dict):
+            cfg["access"]["users"] = access.keep_accounts(people, cfg["access"].get("users"))
         # What Cloudflare was told then is not what it holds now: the next
         # Apply has to say all of it again.
         if isinstance(cfg.get("cloudflare"), dict):

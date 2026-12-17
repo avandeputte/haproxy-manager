@@ -628,7 +628,8 @@ TOOLS = [
                   "account": S, "challenge": S,
                   "name": {"type": "string", "description": "The certificate's name; the first "
                            "domain when left out"},
-                  "key_type": {"type": "string", "enum": ["ec-256", "ec-384", "rsa-2048", "rsa-4096"]},
+                  "key_type": {"type": "string", "enum": ["ec-384", "ec-256", "rsa-2048", "rsa-4096"],
+                               "description": "ec-384 when left out"},
                   "issue": {"type": "boolean", "description": "Run ACME now (the default); false "
                             "only creates the certificate object"},
                   "dry_run": DRY}, ["domains"], extra=True),

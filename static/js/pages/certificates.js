@@ -144,7 +144,7 @@ export const CERT_WIZ=[
  {k:"dns_provider",l:"DNS API hook",t:"combo",o:()=>dnsApiOptions,h:"The provider acme.sh should talk to"},
  {k:"dns_credentials",l:"DNS API credentials",t:"textarea",h:"One KEY=value per line"},
  {k:"challenge_alias",l:"Challenge alias domain",t:"text",h:"Optional, e.g. alias.example.net. Validates through another zone: the _acme-challenge name of each domain must be a CNAME to _acme-challenge.alias.example.net"},
- {k:"key_type",l:"Key type",t:"select",o:["ec-256","ec-384","rsa-2048","rsa-4096"],d:"ec-256"},
+ {k:"key_type",l:"Key type",t:"select",o:["ec-384","ec-256","rsa-2048","rsa-4096"],d:"ec-384"},
  {k:"auto_renew",l:"Renew automatically",t:"bool",d:true},
  {k:"issue",l:"Request it now",t:"bool",d:true,h:"Runs acme.sh straight away; leave off to just create the objects"},
 ];

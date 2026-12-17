@@ -3,17 +3,20 @@
 """A second factor for the sign-in, for whoever wants one.
 
 Time-based one-time passwords, RFC 6238: the standard six digits every
-thirty seconds that any authenticator app produces. Optional, per
-administrator, enabled from the account dialog -- and the escape hatch for a
-lost phone is deliberate and physical: `app.py disable-2fa` on the node's own
-shell, because whoever can run that already owns the machine.
+thirty seconds that any authenticator app produces. Per account, enabled from
+the account dialog: the node's own administrator has one, and so does each
+person on the user list -- theirs kept with them in what the nodes share, so
+every node asks the same question. The escape hatch for a lost phone is
+deliberate: for somebody on the list, an administrator (Access > Users); for
+the node's own administrator it is physical, `app.py disable-2fa` on the
+node's own shell, because whoever can run that already owns the machine.
 
 hashlib and hmac are the whole implementation, like the password hashing:
 a dependency would be larger than the code.
 """
 
 from flask import jsonify, request
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 import base64
 import hashlib
 import hmac
@@ -23,7 +26,7 @@ import time
 
 from .base import _lock, app, log
 from .config import load_config, save_config
-from . import auth, qr
+from . import access, auth, qr
 
 DIGITS = 6
 STEP = 30
@@ -85,6 +88,11 @@ def use_recovery(admin, code):
     return False
 
 
+def holds_recovery(admin, code):
+    """Is this one of the account's unused recovery codes? Nothing is burnt."""
+    return bool(code) and _hash_recovery(code) in (admin.get("totp_recovery") or [])
+
+
 def enabled(admin):
     return bool(admin.get("totp_secret")) and bool(admin.get("totp_enabled"))
 
@@ -92,7 +100,7 @@ def enabled(admin):
 ISSUER = "haproxy-manager"
 
 
-def otpauth_uri(cfg, secret, host=None):
+def otpauth_uri(cfg, secret, host=None, user=None):
     """The URI the authenticator app scans: issuer, account, secret.
 
     The account is `user@host`, so a phone with several nodes enrolled can
@@ -100,7 +108,7 @@ def otpauth_uri(cfg, secret, host=None):
     "/" or a "?" in it would otherwise be read as part of the path or the
     query, and the app would show a mangled label or refuse the code outright.
     """
-    user = (cfg["local"].get("admin") or {}).get("username") or "admin"
+    user = user or (cfg["local"].get("admin") or {}).get("username") or "admin"
     if host is None:
         host = socket.gethostname()
     account = user + ("@" + host if host else "")
@@ -109,7 +117,7 @@ def otpauth_uri(cfg, secret, host=None):
         quote(ISSUER, safe=""), DIGITS, STEP)
 
 
-def enrolment(cfg, secret):
+def enrolment(cfg, secret, user=None):
     """(uri, matrix) for the QR code, or (None, reason) when none fits.
 
     The encoder stops at version 10, which holds any sane URI. A long user
@@ -119,8 +127,13 @@ def enrolment(cfg, secret):
     a label on the phone, not part of what is verified.
     """
     fqdn = socket.gethostname()
+    if user:
+        # Somebody on the user list signs in to every node with this one
+        # secret, so the label names the address they share if there is one,
+        # and no single node otherwise.
+        fqdn = urlsplit((cfg.get("cluster") or {}).get("ui_url") or "").hostname or ""
     for host in (fqdn, fqdn.split(".")[0], ""):
-        uri = otpauth_uri(cfg, secret, host=host)
+        uri = otpauth_uri(cfg, secret, host=host, user=user)
         try:
             return uri, qr.encode(uri)
         except ValueError:
@@ -131,6 +144,34 @@ def enrolment(cfg, secret):
 
 # --------------------------------------------------------------------------
 
+def _whose(cfg):
+    """(the session, the account record it signs in with) -- the record of
+    the node's own administrator, or of somebody on the user list; (None,
+    None) when nobody is signed in."""
+    sess = auth.current_session(cfg)
+    if not sess.get("user"):
+        return None, None
+    if sess.get("kind") == "user":
+        return sess, access.user_by_id(cfg, sess.get("uid"))
+    return sess, cfg["local"].get("admin") or {}
+
+
+def _password_ok(sess, record, password):
+    if sess.get("kind") == "user":
+        return access.check_password(record, password)
+    return auth.verify_password(password if isinstance(password, str) else "", record)
+
+
+def _answer(body, sess, cfg, record):
+    """The answer, with a fresh session for somebody on the user list: theirs
+    is tied to what they sign in with, which has just changed."""
+    resp = jsonify(body)
+    if sess.get("kind") == "user":
+        auth._set_session_cookie(resp, cfg, record.get("username"),
+                                 unlocked=bool(sess.get("unlocked")), person=record)
+    return resp
+
+
 @app.post("/api/2fa/setup")
 def api_2fa_setup():
     """Start enrolment: a fresh secret and its QR code. Nothing is stored yet.
@@ -140,10 +181,14 @@ def api_2fa_setup():
     scanned locks the account, which is the one outcome worse than no 2FA.
     """
     cfg = load_config()
-    if not auth.current_user(cfg):
+    sess, record = _whose(cfg)
+    if record is None:
         return jsonify({"ok": False, "error": "sign in first"}), 401
+    named = sess.get("kind") == "user"
+    if named and auth.account_readonly(cfg):
+        return jsonify({"ok": False, "error": auth.account_readonly(cfg), "read_only": True}), 409
     secret = new_secret()
-    uri, matrix = enrolment(cfg, secret)
+    uri, matrix = enrolment(cfg, secret, user=record.get("username") if named else None)
     if uri is None:
         return jsonify({"ok": False, "error": matrix}), 400
     return jsonify({"ok": True, "secret": secret, "uri": uri, "matrix": matrix})
@@ -160,57 +205,82 @@ def api_2fa_enable():
     is a deliberate two-step rather than one request.
     """
     cfg = load_config()
-    if not auth.current_user(cfg):
+    sess, record = _whose(cfg)
+    if record is None:
         return jsonify({"ok": False, "error": "sign in first"}), 401
+    named = sess.get("kind") == "user"
     body = request.get_json(force=True, silent=True) or {}
-    admin = cfg["local"].get("admin") or {}
-    if not auth.verify_password(body.get("password") or "", admin):
+    if not _password_ok(sess, record, body.get("password")):
         time.sleep(0.5)
         return jsonify({"ok": False, "error": "the password is not correct"}), 401
-    if enabled(admin):
+    if enabled(record):
         return jsonify({"ok": False, "error": "two-factor authentication is already on; "
                                               "turn it off first to enrol another phone"}), 409
-    secret = (body.get("secret") or "").strip()
+    secret = (body.get("secret") or "").strip() if isinstance(body.get("secret"), str) else ""
     if not secret:
         return jsonify({"ok": False, "error": "run setup first"}), 400
-    if verify_totp(secret, body.get("code")) is None:
+    try:
+        proven = verify_totp(secret, body.get("code") if isinstance(body.get("code"), str) else "")
+    except (ValueError, TypeError):
+        proven = None                    # not a secret an authenticator could hold
+    if proven is None:
         return jsonify({"ok": False, "error":
                         "that code does not match -- scan the QR code again and "
                         "enter the current six digits"}), 400
+    if named and auth.account_readonly(cfg):
+        return jsonify({"ok": False, "error": auth.account_readonly(cfg), "read_only": True}), 409
     plain, hashes = make_recovery_codes()
     with _lock:
         cfg = load_config()
-        admin = cfg["local"].setdefault("admin", {})
+        if named:
+            admin = access.user_by_id(cfg, sess.get("uid"))
+            if admin is None:
+                return jsonify({"ok": False, "error": "sign in first"}), 401
+        else:
+            admin = cfg["local"].setdefault("admin", {})
         if enabled(admin):               # two enrolments racing: the first one stands
             return jsonify({"ok": False, "error": "two-factor authentication is already on; "
                                                   "turn it off first to enrol another phone"}), 409
         admin["totp_secret"] = secret
         admin["totp_enabled"] = True
         admin["totp_recovery"] = hashes
-        admin["totp_last"] = 0
+        if named:
+            # The code just typed proved the phone, and is spent on this node.
+            cfg["local"].setdefault("totp_last", {})[admin["id"]] = proven
+        else:
+            admin["totp_last"] = 0
         save_config(cfg)
     log.info("two-factor authentication enabled for %s", admin.get("username"))
-    return jsonify({"ok": True, "recovery": plain,
+    return _answer({"ok": True, "recovery": plain,
                     "note": "Keep these somewhere that is not the phone: each works "
-                            "once, in place of a code, if the phone is gone."})
+                            "once, in place of a code, if the phone is gone."}, sess, cfg, admin)
 
 
 @app.post("/api/2fa/disable")
 def api_2fa_disable():
     """Turn it off. The password proves it is still you at the keyboard."""
     cfg = load_config()
-    if not auth.current_user(cfg):
+    sess, record = _whose(cfg)
+    if record is None:
         return jsonify({"ok": False, "error": "sign in first"}), 401
+    named = sess.get("kind") == "user"
     body = request.get_json(force=True, silent=True) or {}
-    if not auth.verify_password(body.get("password") or "",
-                                cfg["local"].get("admin") or {}):
+    if not _password_ok(sess, record, body.get("password")):
         time.sleep(0.5)
         return jsonify({"ok": False, "error": "the password is not correct"}), 401
+    if named and auth.account_readonly(cfg):
+        return jsonify({"ok": False, "error": auth.account_readonly(cfg), "read_only": True}), 409
     with _lock:
         cfg = load_config()
-        admin = cfg["local"].setdefault("admin", {})
+        if named:
+            admin = access.user_by_id(cfg, sess.get("uid"))
+            if admin is None:
+                return jsonify({"ok": False, "error": "sign in first"}), 401
+            (cfg["local"].get("totp_last") or {}).pop(admin["id"], None)
+        else:
+            admin = cfg["local"].setdefault("admin", {})
         for key in ("totp_secret", "totp_enabled", "totp_recovery", "totp_last"):
             admin.pop(key, None)
         save_config(cfg)
     log.info("two-factor authentication disabled for %s", admin.get("username"))
-    return jsonify({"ok": True})
+    return _answer({"ok": True}, sess, cfg, admin)

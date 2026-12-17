@@ -13,7 +13,10 @@ also keeps named **address lists**, lets a service carry its own **rules** and
 **error pages**, and can put a **CrowdSec** bouncer in front of every HTTP
 service — with CrowdSec's WAF, AppSec, behind it since 2.3. Since 2.4 it
 publishes services through a **Cloudflare Tunnel**, with Cloudflare Access in
-front of the ones that ask for a sign-in.
+front of the ones that ask for a sign-in. Since 2.7 the **users** a service
+asks to sign in can be let in here too — to their own account, or as
+**administrators**, each with their own password and second factor on every
+node.
 
 **No database to run — no PostgreSQL, no Redis, no message broker.** The whole
 configuration is one JSON file on disk, and a cluster keeps its nodes in step
@@ -25,7 +28,7 @@ copying it across.
 
 ```bash
 # from a package: .deb and .rpm on every release (Debian, Ubuntu, RHEL, Fedora)
-sudo apt-get install -y ./haproxy-manager_2.6.2_all.deb
+sudo apt-get install -y ./haproxy-manager_2.7.0_all.deb
 
 # or the install script, on any Debian-based server
 curl -fsSL https://raw.githubusercontent.com/avandeputte/haproxy-manager/main/install.sh | sudo bash
@@ -93,7 +96,7 @@ Multi-architecture images (**linux/amd64** and **linux/arm64**) are published to
 the GitHub Container Registry:
 
 ```bash
-docker pull ghcr.io/avandeputte/haproxy-manager:latest   # or :2.6.2 to pin
+docker pull ghcr.io/avandeputte/haproxy-manager:latest   # or :2.7.0 to pin
 docker compose up -d                                     # on every node
 ```
 

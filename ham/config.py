@@ -77,7 +77,11 @@ DEFAULT_CONFIG = {
     # is published on every node, so the credentials it checks have to be there
     # too. These are nothing to do with the login for this UI.
     "access": {
-        "users": [],     # {id, username, hash, groups, enabled, description}
+        # {id, username, hash, groups, enabled, description} -- and, since
+        # these became the accounts for this UI as well: email, admin, service,
+        # panel (this application's own digest of the password), the second
+        # factor (totp_*), theme, language. See access.py.
+        "users": [],
         "groups": [],    # {id, name, description}
         # Single sign-on through an OpenID Connect provider. Shared, so every
         # node can validate the cookie and any node can hold the sign-in flow
@@ -203,6 +207,11 @@ DEFAULT_CONFIG = {
                   "iterations": 0, "updated": ""},
         "session_secret": "",      # HMAC key for session cookies; rotating it logs everyone out
         "session_hours": 12,
+        # The last one-time code each named user signed in with HERE, by user
+        # id, so the same code cannot be used twice. Per node on purpose: the
+        # users are shared, and writing this down in what the nodes share
+        # would make every sign-in a change to the configuration.
+        "totp_last": {},
         # A copy of cluster.beta_updates, kept in step by save_config for what
         # reads this file from outside -- the Proxmox container's update
         # script. Until 2.4.1 this was the setting itself, one per node; a
@@ -611,6 +620,64 @@ def _fp(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
 
 
+# What somebody signs in with. None of it is ever shown, exported, or kept in
+# a snapshot.
+USER_SECRET_KEYS = ("hash", "panel", "totp_secret", "totp_recovery")
+# What belongs to the person rather than to whoever administers the list:
+# the above, and what they set for themselves on their own account page.
+USER_OWN_KEYS = USER_SECRET_KEYS + ("totp_enabled", "email", "theme", "language")
+
+
+def history_view(view):
+    """A shared view as History keeps and compares it: without what belongs
+    to each person.
+
+    History is the configuration as administrators made it, to look at and to
+    go back to. A password, a second factor, an email address or a choice of
+    language is none of that: going back never takes them from the past (see
+    access.keep_accounts), so keeping them would only be keeping secrets in
+    more files -- and counting them would have somebody picking the dark
+    theme push a real change off the end of the fifty snapshots kept.
+    Applied to what is read as well as to what is written: a snapshot from
+    before this holds the hashes, and is compared as if it did not.
+    """
+    access = view.get("access")
+    users = access.get("users") if isinstance(access, dict) else None
+    if not isinstance(users, list):
+        return view
+    out = dict(view)
+    out["access"] = dict(access, users=[
+        {k: v for k, v in u.items() if k not in USER_OWN_KEYS} if isinstance(u, dict) else u
+        for u in users])
+    return out
+
+
+def view_fingerprint(view):
+    """A tag for a shared view as History sees it."""
+    return _fp(history_view(view))
+
+
+def history_fingerprint(cfg):
+    return view_fingerprint(shared_view(cfg))
+
+
+# Who is making the change being saved, for the snapshot to say. Set by
+# auth.py, which is the module that knows what a session is; nothing here
+# imports it.
+_author = [None]
+
+
+def set_author(fn):
+    _author[0] = fn
+
+
+def author():
+    try:
+        return (_author[0]() if _author[0] else "") or ""
+    except Exception:
+        return ""
+
+
 def shared_fingerprint(cfg):
     """A short tag for the shared configuration. Equal tags mean agreement."""
     return _fp(shared_view(cfg))
@@ -696,13 +763,21 @@ def _snapshot(cfg, fp):
     counting as a change of our own, and that is exactly the moment worth
     remembering -- it is how a good configuration gets overwritten by a bad
     one.
+
+    And compared as History sees it (history_view), so what a person changes
+    about themselves -- a password, an email address -- leaves no snapshot.
     """
+    view = history_view(shared_view(cfg))
+    hfp = _fp(view)
     files = _history_files()
     if files:
         try:
-            if json.loads(files[-1].read_text()).get("fp") == fp:
+            newest = json.loads(files[-1].read_text())
+            if newest.get("fp") == fp:
                 return
-        except (OSError, ValueError):
+            if (newest.get("hfp") or view_fingerprint(newest.get("view") or {})) == hfp:
+                return
+        except (OSError, ValueError, AttributeError):
             pass
     try:
         HISTORY_DIR.mkdir(parents=True, exist_ok=True)
@@ -713,13 +788,16 @@ def _snapshot(cfg, fp):
             "at": now.isoformat(timespec="seconds"),
             "rev": int(cfg["_meta"].get("shared_rev") or 0),
             "fp": fp,
-            "view": shared_view(cfg),
+            "hfp": hfp,
+            # Whoever was signed in when this was saved; empty for what the
+            # node did by itself.
+            "by": author(),
+            "view": view,
         }, separators=(",", ":")))
         for old in _history_files()[:-HISTORY_KEEP]:
             old.unlink(missing_ok=True)
     except OSError as e:
         log.warning("could not keep a configuration snapshot: %s", e)
-
 
 def save_config(cfg):
     with _lock:
@@ -831,8 +909,19 @@ def is_webui_cert(cert):
 #      one never asked for an Apply although the userlist is rendered; and
 #      the whole of local.keepalived was hashed, dead copies included.
 #   2  the access section counts; of local.keepalived only what is rendered.
-HASH_FORMULA = 2
+HASH_FORMULA = 3
 _KEEPALIVED_RENDERED = ("interface", "priority", "unicast_src", "unicast_peer")
+
+
+def _rendered_user(u):
+    """What of a person reaches haproxy.cfg: the name, the hash HAProxy
+    checks, the groups, and the two standings that decide whether and how the
+    line is written. An email address, a second factor or this application's
+    own digest of the password change nothing HAProxy serves."""
+    service = u.get("service", True) is not False
+    return [u.get("id"), u.get("username"), (u.get("hash") or "") if service else "",
+            u.get("groups") or [], u.get("enabled", True) is not False, service,
+            bool(u.get("admin"))]
 
 
 def config_hash(cfg, formula=HASH_FORMULA):
@@ -843,6 +932,11 @@ def config_hash(cfg, formula=HASH_FORMULA):
     # not in it: nothing HAProxy serves depends on where alerts go.
     skip = {"notify"} | ({"access"} if formula < 2 else set())
     parts = {sec: cfg[sec] for sec in SHARED_SECTIONS if sec not in skip and sec in cfg}
+    if formula >= 3 and isinstance(parts.get("access"), dict):
+        # Somebody changing their own email or turning a second factor on
+        # must not light "unapplied changes" for every administrator.
+        parts["access"] = dict(parts["access"], users=[
+            _rendered_user(u) for u in parts["access"].get("users") or [] if isinstance(u, dict)])
     k = cfg["local"]["keepalived"]
     parts["keepalived"] = k if formula < 2 else {key: k.get(key) for key in _KEEPALIVED_RENDERED}
     if "cloudflare" in parts:

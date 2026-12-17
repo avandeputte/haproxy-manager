@@ -321,7 +321,7 @@ def api_wizard_certificate():
                     "name": wizard._uniq_name(acme.taken_names(ac["certificates"]), name),
                     "domains": " ".join(domains),
                     "account": account["id"], "challenge": challenge["id"],
-                    "key_type": body.get("key_type") or "ec-256",
+                    "key_type": body.get("key_type") or acme.NEW_KEY_TYPE,
                     "auto_renew": bool(body.get("auto_renew", True)),
                     }
             ac["certificates"].append(cert)
@@ -973,7 +973,7 @@ def wizard_publish(cfg, pubs, tgts, name=None, want_cert=True, account=None,
                 cert = {"id": str(uuid.uuid4()),
                         "name": wizard._uniq_name(acme.taken_names(ac["certificates"]), base),
                         "domains": " ".join(hosts), "account": acc_id, "challenge": ch_id,
-                        "key_type": "ec-256", "auto_renew": True}
+                        "key_type": acme.NEW_KEY_TYPE, "auto_renew": True}
                 ac["certificates"].append(cert)
                 act("created", "Certificate", cert["name"])
                 if old_hosts and old_hosts[0].lower() != pub["host"].lower():

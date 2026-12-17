@@ -234,22 +234,53 @@ export const E={
    {k:"db_user",l:"Database user",t:"text",h:"For the PostgreSQL and MySQL/MariaDB checks. Only the login handshake is performed -- no password is sent, so an account with no privileges is enough."},
    {k:"mysql_post41",l:"MySQL 4.1+ authentication",t:"bool",d:true,h:"Leave on for MariaDB and any modern MySQL"}]},
 
- /* Who a service may ask to sign in. Nothing to do with the login for this UI:
-    these credentials are checked by HAProxy, in front of the service. */
+ /* The people the cluster knows, and the two things each can be let into:
+    the services that ask for a password, where HAProxy does the checking, and
+    this UI. Those two are switches on the person rather than groups, so that
+    tidying the groups can never change who runs the cluster. */
  "access/users":{title:"Users",one:"User",add:"Add user",
-  intro:"People who may sign in to a service that asks for a password. HAProxy checks them itself, "+
-        "so a request without a valid password never reaches the servers behind it. "+
-        "They have no access to this management UI.",
+  intro:"The people this cluster knows, the same on every node. Service sign-in lets someone into "+
+        "the services that ask for a password: HAProxy checks them itself, so a request without "+
+        "a valid password never reaches the servers behind it. Administrator opens this "+
+        "management UI. Own account lets someone sign in to it to change their own password, "+
+        "email and second factor, and shows them nothing else.",
   cols:[["username","User name"],
+        ["standing","Signs in to",r=>{
+          const bits=[];
+          if(r.admin)bits.push('<span class="pill up">'+t("this UI, as administrator")+"</span>");
+          else if(r.self_service)bits.push('<span class="pill off">'+t("this UI, own account")+"</span>");
+          if(r.service!==false)bits.push('<span class="pill off">'+t("services")+"</span>");
+          if(r.needs_2fa)bits.push('<span class="pill warn" title="'+
+            esc(t("An administrator whose password is also used at services gets this UI only "+
+                  "once two-factor authentication is on."))+'">'+t("needs two-factor")+"</span>");
+          return bits.join(" ")||"—";}],
         ["groups","Groups",r=>(r.groups||[]).map(id=>esc(nameOf("access/groups",id))).join(", ")||"—"],
         ["pw","Password",r=>r.has_password?t("set"):'<span class="pill warn">'+t("not set")+'</span>'],
+        ["totp","Two-factor",r=>r.totp_enabled?t("on"):t("off")],
         ["enabled","Enabled",r=>r.enabled!==false?t("yes"):t("no")]],
   refs:["access/groups"],
+  /* The way out for a lost phone is only worth showing to somebody who has a
+     phone enrolled. Hidden rather than left out: the form is read back field
+     by field, and a box that is not there cannot be read. */
+  editorExtra:(frm,item)=>{
+    const box=frm.querySelector('[data-field="reset_totp"]');
+    if(!box||(item&&item.totp_enabled))return;
+    /* the box sits in its wrapper, the wrapper in the cell, the label before it */
+    const cell=box.parentNode&&box.parentNode.parentNode;
+    if(!cell)return;
+    cell.hidden=true;
+    if(cell.previousElementSibling)cell.previousElementSibling.hidden=true;
+  },
   fields:[
-   {k:"username",l:"User name",t:"text",h:"What they type in the browser's password box"},
+   {k:"username",l:"User name",t:"text",h:"What they type to sign in, at a service and here"},
    {k:"password",l:"Password",t:"password",h:"At least 8 characters. Leave empty when editing to keep the current one -- it cannot be read back."},
+   {k:"email",l:"Email",t:"text"},
+   {k:"service",l:"Service sign-in",t:"bool",d:true,h:"May sign in to the services that ask for a password. Off for somebody who only administers: no copy of their password is then written into the HAProxy configuration."},
+   {k:"self_service",l:"Own account",t:"bool",d:true,h:"May sign in to this UI to change their own password, email and second factor, and sees nothing else. Off for a login several people share, which none of them should be able to change. Everyone who was on the list before 2.7 has it off."},
+   {k:"admin",l:"Administrator",t:"bool",d:false,h:"May sign in to this UI and change everything, on every node. With Service sign-in also on, they must turn on two-factor authentication first: until then they reach only their own account."},
    {k:"groups",l:"Groups",t:"refmulti",ref:"access/groups",h:"A service can admit whole groups rather than naming people one at a time"},
    {k:"enabled",l:"Enabled",t:"bool",d:true,h:"Off keeps the account but stops it signing in anywhere"},
+   {k:"reset_totp",l:"Remove their second factor",t:"bool",d:false,h:"For a lost phone: they sign in with the password alone and enrol the new one."},
    {k:"description",l:"Description",t:"text"}]},
 
  "access/groups":{title:"Groups",one:"Group",add:"Add group",
@@ -316,7 +347,7 @@ export const E={
    {k:"domains",l:"Domain names",t:"textarea",h:"One per line; the first is the certificate's primary name"},
    {k:"account",l:"Account",t:"ref",ref:"acme/accounts"},
    {k:"challenge",l:"Challenge Type",t:"ref",ref:"acme/challenges"},
-   {k:"key_type",l:"Key type",t:"select",o:["ec-256","ec-384","rsa-2048","rsa-4096"],d:"ec-256"},
+   {k:"key_type",l:"Key type",t:"select",o:["ec-384","ec-256","rsa-2048","rsa-4096"],d:"ec-384"},
    {k:"auto_renew",l:"Auto-renew",t:"bool",d:true},
    ]},
 

@@ -45,7 +45,7 @@ from ham.auth import bad_username, key_fingerprint, set_admin
 from ham.acme import _renew_loop
 from ham.updates import _update_loop
 from ham.watchdog import _watchdog_loop
-from ham import adcs, cloudflare, crowdsec, sync, traffic
+from ham import access, adcs, cloudflare, crowdsec, sync, traffic
 
 
 def _cli(argv):
@@ -58,6 +58,7 @@ def _cli(argv):
         app.py set-api-key -                     read it from stdin
         app.py keys                              print key fingerprints, for comparing nodes
         app.py disable-2fa                       turn off two-factor auth (lost phone)
+        app.py disable-2fa <user>                the same, for somebody on the user list
     """
     cmd = argv[0]
     if cmd == "set-admin":
@@ -129,6 +130,15 @@ def _cli(argv):
         with _lock:
             cfg = load_config()
             admin = cfg["local"].get("admin") or {}
+            if len(argv) > 1:
+                # Somebody on the user list. An administrator does this from
+                # Access > Users; this is for when the only administrator is
+                # the one who lost the phone. It changes what the nodes
+                # share, so it is run on the node that holds the virtual IP.
+                admin = access.find_user(cfg, argv[1])
+                if admin is None:
+                    print("no user called '%s'" % argv[1], file=sys.stderr)
+                    return 1
             if not admin.get("totp_secret"):
                 print("two-factor authentication is not enabled")
                 return 0

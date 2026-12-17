@@ -23,17 +23,17 @@ ARG HAPROXY_BRANCH=3.4
 # and did not fall back on its own, until the +2 rebuild. Apt refuses, it does
 # not fall back, so a broken package shows as a failed build, not an old one.
 ARG HAPROXY_PIN=
-ARG ACME_VERSION=3.1.7
+ARG ACME_VERSION=3.1.8
 # acme2certifier, for certificates from Active Directory Certificate Services
 # (ham/adcs.py pins the same release for nodes that install it on demand).
-ARG A2C_VERSION=0.47.1
+ARG A2C_VERSION=0.47.2
 # What those two downloads must hash to. HAProxy comes from a signed apt
 # repository; these two are plain files from GitHub, so the build holds them
 # to the digest of the release it was pinned to -- a tarball that changed
 # under the same tag fails the build instead of going into the image. The
 # upstream check recomputes them when it moves a version.
-ARG ACME_SHA256=1b674f31aab8844e0ed770d4a5907a777d259f58b476c5f9334cc846832081e7
-ARG A2C_SHA256=a25fc6b2b4e6fa75a24cae5b8cfb0f2073166b12559eded28c68ec244d453328
+ARG ACME_SHA256=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7
+ARG A2C_SHA256=42c34e07d35c96946a292d6cac8fbb28ba54fdb1e3cdd89ef70c26a546d98d82
 
 ENV DEBIAN_FRONTEND=noninteractive
 

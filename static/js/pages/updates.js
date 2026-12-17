@@ -20,7 +20,10 @@ export async function renderUpdates(){
     '<div class=stat><div class=k>'+t("Installed")+'</div><div class=v>'+esc(v.version)+
       (v.this_is_beta?' <span class="pill warn">'+t("beta")+'</span>':"")+"</div></div>"+
     '<div class=stat><div class=k>'+t("Published")+'</div><div class=v>'+esc(v.latest||"—")+
-      (v.latest_is_beta?' <span class="pill warn">'+t("beta")+'</span>':"")+"</div></div>"+
+      (v.latest_is_beta?' <span class="pill warn">'+t("beta")+'</span>':"")+"</div>"+
+      /* what that version brings, to read before taking it: the release's own page */
+      (v.latest&&v.latest_notes?'<div class=hint><a href="'+esc(v.latest_notes)+'" target=_blank rel=noopener>'+
+        t("Release notes")+"</a></div>":"")+"</div>"+
     '<div class=stat><div class=k>'+t("Status")+'</div><div class="v" style="font-size:13px">'+
       (v.available?'<span class="pill warn">'+t("update available")+'</span>'
                   :v.latest?'<span class="pill up">'+t("up to date")+'</span>':'<span class="pill off">'+t("not checked yet")+'</span>')+"</div></div>"+
