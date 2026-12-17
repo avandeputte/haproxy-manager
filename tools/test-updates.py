@@ -53,6 +53,15 @@ ok(not any(R.match(v) for v in ("1.95.0-nightly", "main", "1.95.0-beta.1; rm -rf
 ok(updates.is_prerelease("1.95.0-beta.1") and not updates.is_prerelease("1.95.0"),
    "a prerelease is told by its mark")
 
+# ---- where a release's notes are -------------------------------------------
+rn = updates.release_notes_url
+ok(rn("2.6.2") == "https://github.com/%s/releases/tag/v2.6.2" % updates.UPDATE_REPO,
+   "a release's notes are on the page of its tag")
+ok(rn("2.7.0-beta.2").endswith("/releases/tag/v2.7.0-beta.2"), "a beta's on the page of its own")
+ok(rn("v2.6.2") == rn("2.6.2") and rn(" 2.6.2\n") == rn("2.6.2"), "a leading v or a newline is not part of the address")
+ok(rn("") == "" and rn(None) == "" and rn("main") == "" and rn('2.6.2"><script>') == "" and rn("2.6.2/../..") == "",
+   "and nothing that is not a version is made into an address")
+
 # ---- what the check reads, per branch ------------------------------------
 served = {}
 calls = []
@@ -108,6 +117,9 @@ client.post("/api/version/check", headers=H)
 v = client.get("/api/version", headers=H).get_json()
 ok(v["latest"] == "1.94.2" and v["available"] is False and v["latest_ref"] == "main",
    "a check with betas off finds the release: %s" % v["latest"])
+NOTES = "https://github.com/%s/releases/tag/v" % updates.UPDATE_REPO
+ok(v.get("latest_notes") == NOTES + "1.94.2",
+   "and says where that release's notes are: %s" % v.get("latest_notes"))
 
 c = load_config()
 c["_meta"]["applied_hash"] = config_hash(c)          # a node with nothing waiting
@@ -132,6 +144,7 @@ client.post("/api/version/check", headers=H)
 v = client.get("/api/version", headers=H).get_json()
 ok(v["latest"] == "1.95.0-beta.1" and v["available"] is True and v["latest_is_beta"] is True
    and v["latest_ref"] == "beta", "with betas on the beta is offered, marked, with its branch")
+ok(v.get("latest_notes") == NOTES + "1.95.0-beta.1", "and with the notes of the beta, not of the release")
 
 c = load_config()
 c["haproxy"]["settings"]["maxconn"] = 4001             # something does wait now
@@ -140,6 +153,7 @@ client.put("/api/version/beta", headers=H, json={"beta": False})
 v = client.get("/api/version", headers=H).get_json()
 ok(v["latest"] == "" and v["available"] is False and v["latest_ref"] == "main",
    "switching betas off withdraws the offer before any new check")
+ok(v.get("latest_notes") == "", "and its notes with it")
 c = load_config()
 ok(c["_meta"]["applied_hash"] != config_hash(c), "a change that was waiting for an Apply still is")
 c["haproxy"]["settings"]["maxconn"] = 4000

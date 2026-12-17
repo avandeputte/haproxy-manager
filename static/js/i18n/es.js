@@ -1275,6 +1275,7 @@ export default {
 /* ---- pages/updates.js ---- */
 "Installed": "Instalada",
 "Published": "Publicada",
+"Release notes": "Notas de la versión",
 "update available": "actualización disponible",
 "up to date": "al día",
 "not checked yet": "todavía no comprobado",

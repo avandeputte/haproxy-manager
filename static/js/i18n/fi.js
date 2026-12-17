@@ -1275,6 +1275,7 @@ export default {
 /* ---- pages/updates.js ---- */
 "Installed": "Asennettu",
 "Published": "Julkaistu",
+"Release notes": "Julkaisutiedot",
 "update available": "päivitys saatavilla",
 "up to date": "ajan tasalla",
 "not checked yet": "ei vielä tarkistettu",

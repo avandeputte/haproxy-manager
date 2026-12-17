@@ -319,6 +319,17 @@ def package_url(version, kind):
     return release_asset_url(version, package_asset(version, kind))
 
 
+def release_notes_url(version):
+    """The page that says what a release changed, for the Updates page to
+    link to: whoever is offered a version can read what it brings before
+    taking it. Empty for anything that is not a version -- the address is
+    made of it."""
+    version = (version or "").strip().lstrip("vV")
+    if not VERSION_RE.match(version):
+        return ""
+    return "https://github.com/%s/releases/tag/v%s" % (UPDATE_REPO, version)
+
+
 # The release that first carried SHA256SUMS beside its packages. A package of
 # that release or a later one is installed only once it matches that file; an
 # older release has no such file to match, and is installed with a warning
@@ -391,6 +402,7 @@ def api_version():
         "latest": latest,
         "latest_ref": ref,
         "latest_is_beta": is_prerelease(latest),
+        "latest_notes": release_notes_url(latest),
         # Recomputed, not read back: after an update the stored flag is stale
         # until the next daily check.
         "available": bool(latest) and is_newer(latest, VERSION),
