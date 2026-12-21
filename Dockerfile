@@ -16,7 +16,7 @@ FROM debian:trixie-slim
 # at whatever branch it shipped with and backports only security fixes, so the
 # stock package is always an old LTS. That repository tracks one branch per
 # suite, for amd64 and arm64, and publishes each point release as it comes.
-ARG HAPROXY_BRANCH=3.4
+ARG HAPROXY_BRANCH=3.5
 # Normally empty: the newest point release of the branch. Set to one point
 # release when the newest cannot be installed -- 3.4.9-1~bpo13+1 was built
 # against a libpcre2 (10.47) that Debian 13 does not have, so apt refused it
@@ -26,14 +26,14 @@ ARG HAPROXY_PIN=
 ARG ACME_VERSION=3.1.8
 # acme2certifier, for certificates from Active Directory Certificate Services
 # (ham/adcs.py pins the same release for nodes that install it on demand).
-ARG A2C_VERSION=0.47.2
+ARG A2C_VERSION=0.47.3
 # What those two downloads must hash to. HAProxy comes from a signed apt
 # repository; these two are plain files from GitHub, so the build holds them
 # to the digest of the release it was pinned to -- a tarball that changed
 # under the same tag fails the build instead of going into the image. The
 # upstream check recomputes them when it moves a version.
 ARG ACME_SHA256=86aaff8ad8b4fd1c93a3fd376d2f7a90640d904fd84ccb28fdb60bdd72a1a3a7
-ARG A2C_SHA256=42c34e07d35c96946a292d6cac8fbb28ba54fdb1e3cdd89ef70c26a546d98d82
+ARG A2C_SHA256=85f0e42b687af396dce40458a6528eb113e3e4e0627d731683508df1bf312d2d
 
 ENV DEBIAN_FRONTEND=noninteractive
 
