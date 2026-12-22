@@ -29,6 +29,8 @@ jobs:
       # application alone does not rebuild HAProxy's layer.
       - name: Build the image
         uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_RECORD_RETENTION_DAYS: 7   # the build record artifact; default 90 days
         with:
           context: .
           platforms: linux/amd64
