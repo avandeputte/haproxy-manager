@@ -126,7 +126,10 @@ jobs:
             dist/*.deb
             dist/*.rpm
             dist/SHA256SUMS
-          retention-days: 90
+          # a tag's packages may be its only copy (most tags get no release), so they
+          # stay 90 days; a build of main is kept a week, as it counts toward the
+          # account's Actions storage
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }}
 
       # Only adds what is missing. Re-uploading assets that are already on the
       # release deletes and replaces them, and a transient failure part-way
